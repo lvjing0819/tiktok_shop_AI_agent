@@ -99,6 +99,28 @@ def post(client, operation, **kwargs):
     return client.post('/api/shop/' + operation + '/query', json={'shop_id': '1', **kwargs})
 
 
+@pytest.mark.parametrize('long_wait',[False,True])
+def test_followup_keeps_task_identity_and_only_rebuilds_after_idle_reclaim(setup,engine,monkeypatch,long_wait):
+    from app import sandbox,sandbox_idle
+    client,_=setup
+    script_router(monkeypatch,[('query_shop',{'question':'MY订单','resources':['orders'],'shop':'MY'}),
+                               ('query_shop',{'question':'昨天','resources':['orders'],'relative_date':'yesterday'})])
+    sid=client.post('/api/sessions',json={}).json()['id']
+    first=client.post(f'/api/sessions/{sid}/messages',json={'content':'MY订单'}).json()
+    assert first['last_run']['status']=='needs_input'
+    previous=store.get(first['last_run']['id'],'conversation_run')
+    with store.db() as conn:box=sandbox_idle.head(conn,'default',previous['sandbox_task_id'])
+    assert box['status']=='idle' and not box['stopped_confirmed']
+    if long_wait:
+        box['idle_until']=time.time()-1;store.save(box,'sandbox_run')
+        assert asyncio.run(sandbox.recover_expired())==1
+    second=client.post(f'/api/sessions/{sid}/messages',json={'content':'昨天'}).json()
+    assert second['last_run']['status']=='completed'
+    current=store.get(second['last_run']['id'],'conversation_run')
+    assert previous['id']!=current['id'] and previous['sandbox_task_id']==current['sandbox_task_id']
+    assert len([a for a,_ in engine[1] if a[0]=='create'])==(2 if long_wait else 1)
+
+
 def test_gateway_denies_other_shop_cipher_and_arbitrary_url(setup):
     from app import api_gateway as gateway, sandbox
     _,provider=setup

@@ -147,6 +147,8 @@ def revise(workspace, key, revision, plan, state_version=None):
     validate_plan(plan)
     with store.db(write=True) as conn:
         r = lock(conn, key, workspace)
+        from app.sandbox_idle import guard
+        guard(conn,r)
         agent_state.check_edit(r, state_version)
         if r['revision'] != revision or r['status'] in ('running', 'queued'):
             raise ExecutionError('任务版本已变化或正在执行，请刷新后操作')
@@ -205,6 +207,8 @@ def start(workspace, key, revision, state_version=None):
 def approve(workspace, key, revision, approved, state_version=None):
     with store.db(write=True) as conn:
         r = lock(conn, key, workspace)
+        from app.sandbox_idle import guard
+        guard(conn,r)
         agent_state.check_edit(r,state_version)
         if revision != r['revision'] or r['status'] != 'waiting_approval':
             raise ExecutionError('不是当前版本的待审批任务')
@@ -224,6 +228,8 @@ def approve(workspace, key, revision, approved, state_version=None):
 def resume(workspace,key,revision,state_version=None):
     with store.db(write=True) as conn:
         r=lock(conn,key,workspace);agent_state.check_edit(r,state_version)
+        from app.sandbox_idle import guard
+        guard(conn,r)
         if r['revision']!=revision or r['status'] not in ('waiting_input','blocked'):
             raise ExecutionError('仅待补充或受阻任务可以继续；修改参数请先修订计划')
         for state in r['steps'].values():
@@ -256,6 +262,8 @@ def claim():
             r = agent_state.initialize(json.loads(payload))
             if r.get('archived'):continue
             if r['status'] == 'queued' or (r['status'] == 'running' and r.get('lease_until', 0) < time.time()):
+                from app.sandbox_idle import claimable
+                if not claimable(conn,workspace,r['id']):continue
                 owner = str(uuid4());r.update(status='running', lease_owner=owner, lease_until=time.time()+120)
                 timeline(r, 'execution_claimed')
                 agent_state.save(conn,r,workspace)
@@ -428,7 +436,7 @@ async def run_role(scope, step, args):
                 calls=response['tool_calls'];assert len(calls)==1 and calls[0]['function']['name']=='handle_sandbox_failure'
                 choice=json.loads(calls[0]['function']['arguments']);Draft202012Validator(functions[0]['function']['parameters']).validate(choice);decision=choice
             except Exception:pass  # A model failure cannot lose the execution observation.
-        return {'status':'blocked' if observation['code'] in ('RUNTIME_UNAVAILABLE','IMAGE_UNAVAILABLE','CLEANUP_UNCONFIRMED','POLICY_MISMATCH','CREATE_FAILED','RUNTIME_PROTOCOL','RUNTIME_ERROR','FILE_KEY_UNAVAILABLE','FILE_STORAGE_FAILED') or decision['action']=='stop' else 'waiting_input',
+        return {'status':'blocked' if observation['code'] in ('RUNTIME_UNAVAILABLE','IMAGE_UNAVAILABLE','CLEANUP_UNCONFIRMED','POLICY_MISMATCH','CREATE_FAILED','RUNTIME_PROTOCOL','RUNTIME_ERROR','FILE_KEY_UNAVAILABLE','FILE_STORAGE_FAILED','CHECKPOINT_UNAVAILABLE') or decision['action']=='stop' else 'waiting_input',
                 'data':{'sandbox_observation':observation,'agent_decision':decision},'summary':decision['summary'],'data_verified':False,'evidence':[]}
     if result['status']!='completed':return result
     if step.agent == 'ads' or step.tool == 'social.analyze':
@@ -534,14 +542,24 @@ def process_one():
         if current['status']!='running':raise ExecutionError('任务已停止')
         return current
     task=TaskSandbox({'workspace':workspace,'run_id':key,'step_id':'task','attempt_id':owner,
-        'assert_current':task_fence,'deadline_monotonic':time.monotonic()+max(.01,r['budget']['max_active_seconds']-r['active_seconds'])})
+        'assert_current':task_fence,'plan_revision':r['revision'],'plan_hash':r['plan_hash'],
+        'deadline_monotonic':time.monotonic()+max(.01,r['budget']['max_active_seconds']-r['active_seconds'])})
     task_token=active_task.set(task)
     try:
         graph().invoke({'run_id':key,'workspace':workspace,'owner':owner},{'recursion_limit':30})
         consolidate(key,workspace,owner)
     finally:
         cleanup_error=None
-        try:asyncio.run(task.close())
+        try:
+            from app import sandbox_idle
+            state=get(key,workspace)
+            if state['status'] in sandbox_idle.WAITING and task.created and not task.failed and not task.closed:
+                # A failed checkpoint must preserve the waiting environment.
+                try:asyncio.run(sandbox_idle.park(task))
+                except Exception:
+                    task.parked=True
+                    raise ExecutionError('等待环境保存未完成，已保留原沙箱，请检查执行记录') from None
+            else:asyncio.run(task.close())
         except ExecutionError as exc:cleanup_error=exc
         except Exception:cleanup_error=ExecutionError('无法确认或记录任务沙箱回收结果，请核对运行环境')
         finally:active_task.reset(task_token)
@@ -550,7 +568,8 @@ def process_one():
             r=get(key,workspace,conn)
             if r.get('lease_owner')==owner:
                 if cleanup_error is not None:
-                    r['status']='blocked';timeline(r,'sandbox_cleanup_failed',error=str(cleanup_error))
+                    r['sandbox_attention']=str(cleanup_error);timeline(r,'sandbox_cleanup_failed',error=str(cleanup_error))
+                else:r.pop('sandbox_attention',None)
                 r.update(lease_owner=None,lease_until=0,updated_at=time.time())
                 agent_state.save(conn,r,workspace)
     return True

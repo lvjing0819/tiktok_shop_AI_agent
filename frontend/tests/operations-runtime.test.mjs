@@ -8,6 +8,7 @@ const require=createRequire(import.meta.url);
 require.extensions['.tsx']=(module,filename)=>module._compile(ts.transpileModule(fs.readFileSync(filename,'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022,jsx:ts.JsxEmit.ReactJSX,esModuleInterop:true}}).outputText,filename);
 
 async function render(t,overrides={}) {
+ const {toolDefinitions=[],sandboxRecords=[],...runOverrides}=overrides;
  const dom=new JSDOM('<!doctype html><html><body><div id="app"></div></body></html>',{url:'http://localhost/?view=operations'});
  dom.window.HTMLDialogElement.prototype.showModal=function(){this.open=true;};
  dom.window.HTMLDialogElement.prototype.close=function(){this.open=false;};
@@ -16,7 +17,7 @@ async function render(t,overrides={}) {
  const old=new Map(keys.map(k=>[k,Object.getOwnPropertyDescriptor(globalThis,k)]));
  for(const [key,value] of Object.entries({window:dom.window,document:dom.window.document,HTMLElement:dom.window.HTMLElement,Element:dom.window.Element,Node:dom.window.Node,MouseEvent:dom.window.MouseEvent,navigator:dom.window.navigator,confirm:()=>true,IS_REACT_ACT_ENVIRONMENT:true,setInterval:callback=>{poll=callback;return 0;},clearInterval:()=>{}}))Object.defineProperty(globalThis,key,{value,writable:true,configurable:true});
  const React=require('react'),{createRoot}=require('react-dom/client'),{default:Panel}=require('../src/OperationsPanel.tsx');
- const logs=[];let run={id:'r1',revision:2,state_version:9,question:'Prepare content',status:'waiting_input',created_at:1,plan:{title:'Task',steps:[{id:'s1',agent:'content',goal:'Copy',tool:'content.draft',arguments:{},bindings:{},depends_on:[],success_criteria:'Draft'}]},steps:{s1:{status:'completed',result:{status:'completed',summary:'Draft ready',artifact_ref:{id:'a1',version:1,checksum:'hash'}}}},usage:{model_calls:1,tool_calls:1,remote_calls:0,reported_tokens:10},...overrides};
+ const logs=[];let run={id:'r1',revision:2,state_version:9,question:'Prepare content',status:'waiting_input',created_at:1,plan:{title:'Task',steps:[{id:'s1',agent:'content',goal:'Copy',tool:'content.draft',arguments:{},bindings:{},depends_on:[],success_criteria:'Draft'}]},steps:{s1:{status:'completed',result:{status:'completed',summary:'Draft ready',artifact_ref:{id:'a1',version:1,checksum:'hash'}}}},usage:{model_calls:1,tool_calls:1,remote_calls:0,reported_tokens:10},...runOverrides};
  let file={id:"file",name:"pricing.json",revision:5,pinned:true,state:"available"};
  const api=async(path,body)=>{
   logs.push({path,body:body?JSON.parse(JSON.stringify(body)):body});
@@ -24,7 +25,8 @@ async function render(t,overrides={}) {
   if(path==='/agent-files/file/retention')return file={...file,pinned:body.pinned,revision:file.revision+1};
   if(path==='/agent-files/file/events')return [{action:'published'}];
   if(path==='/operations')return [run];
-  if(path==='/operations/tools')return {tools:[]};
+  if(path==='/operations/tools')return {tools:toolDefinitions};
+  if(path==='/operations/r1/sandboxes')return sandboxRecords;
   if(path==='/operations/r1')return run;
   if(path.endsWith('/result'))return {summary:'Draft ready',data:{title:'Actual saved title'},evidence:[]};
   if(path.endsWith('/resume'))return run={...run,status:'queued',state_version:10};
@@ -87,4 +89,16 @@ test('file retention controls load state before changing the observed version',a
  assert.deepEqual(logs.find(l=>l.path.endsWith('/retention')).body,{revision:5,pinned:false});
  await click('文件审计');
  assert.match(document.body.textContent,/published/);
+});
+
+test('waiting sandbox shows retention and blocks automatic reclaim when state is not restorable',async t=>{
+ const {document,click}=await render(t,{
+  sandbox_attention:'等待环境保存未完成，已保留原沙箱',
+  toolDefinitions:[{name:'content.draft',execution:'service_with_api_sandbox'}],
+  sandboxRecords:[{id:'box',status:'idle',stopped_confirmed:false,idle_until:1900000000,requires_attention:true,checkpoint_ready:false}]
+ });
+ await click('刷新沙箱记录');
+ assert.match(document.body.textContent,/已保留原环境，等待继续/);
+ assert.match(document.body.textContent,/暂不自动回收/);
+ assert.match(document.body.textContent,/执行环境需要处理/);
 });

@@ -81,6 +81,11 @@ def router(scope):
     @r.get('/api/sandbox/status')
     async def sandbox_status(workspace=Depends(scope)):
         return await sandbox.status()
+    @r.get('/api/sandbox/idle')
+    def idle_environments(workspace=Depends(scope)):
+        fields=('id','run_id','source_kind','source_id','session_id','status','idle_since','idle_until','idle_timeout_seconds','checkpoint_ready','requires_attention','attention_reason','runtime_state_required')
+        rows=[r for r in store.list_records('sandbox_run',workspace) if not r.get('stopped_confirmed') and r['status'] in ('idle','parking','checkpointing','adopting','reaping')]
+        return [{k:r.get(k) for k in fields} for r in sorted(rows,key=lambda r:r.get('idle_since',r['created_at']),reverse=True)[:100]]
     @r.get('/api/operations/{key}/sandboxes')
     def sandbox_runs(key:str,workspace=Depends(scope)):
         try:harness.get(key,workspace)

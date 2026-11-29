@@ -25,12 +25,17 @@ def run(coro):return asyncio.run(coro)
 
 @pytest.fixture
 def engine(monkeypatch,tmp_path):
-    calls=[];state={'container':None,'created':None,'image':'sha256:'+'a'*64,'job':None,'behavior':'ok'}
+    calls=[];state={'container':None,'created':None,'image':'sha256:'+'a'*64,'job':None,'behavior':'ok','containers':{},'sequence':0,'alias':None}
+    def alias(container):
+        state['container']=container;state['alias']=container['Id'] if container else None
+    def find(target):
+        return next((c for c in state['containers'].values() if target in (c['Id'],c['Name'].lstrip('/'))),None)
     def config(args):
         def option(k):return args[args.index(k)+1]
         labels=dict(v.split('=',1) for i,v in enumerate(args) if i and args[i-1]=='--label')
         tmpfs=dict(v.split(':',1) for i,v in enumerate(args) if i and args[i-1]=='--tmpfs')
-        return {'Id':'fixed-container-id','Image':state['image'],'Config':{'User':'65532:65532','Env':['PATH=/usr/local/bin'],
+        state['sequence']+=1
+        return {'Id':'fixed-container-id'+('' if state['sequence']==1 else '-'+str(state['sequence'])),'Name':'/'+option('--name'),'Image':state['image'],'Config':{'User':'65532:65532','Env':['PATH=/usr/local/bin'],
             'Entrypoint':['python','-I','-B','/opt/shop-sandbox/worker.py'],'Cmd':['--idle'] if args[-1]=='--idle' else None,'Labels':labels},'State':{'Running':False,'ExitCode':0},'Mounts':[],
             'HostConfig':{'ReadonlyRootfs':True,'Privileged':False,'NetworkMode':'none','Memory':int(option('--memory')),
             'MemorySwap':int(option('--memory-swap')),'NanoCpus':int(float(option('--cpus'))*1e9),'PidsLimit':int(option('--pids-limit')),
@@ -38,22 +43,30 @@ def engine(monkeypatch,tmp_path):
             'SecurityOpt':['no-new-privileges'],'LogConfig':{'Type':'none'},'Tmpfs':tmpfs}}
     async def command(args,**kwargs):
         calls.append((list(args),kwargs))
+        if state['container'] is None:state['containers'].pop(state['alias'],None)
+        else:state['containers'][state['container']['Id']]=state['container']
         if args[0]=='info':return 0,json.dumps({'CgroupVersion':'2','SecurityOptions':['name=seccomp,profile=builtin']}).encode(),b''
         if args[:2]==['image','inspect']:return 0,json.dumps([{'Id':state['image'],'Config':{'Env':['PATH=/usr/local/bin'],'Labels':{'ai.tiktok.shop.sandbox':s.IMAGE_VERSION}}}]).encode(),b''
         if args[0]=='create':
             state['container']=config(args);state['created']=copy.deepcopy(state['container'])
             if state.get('mutate'):state['mutate'](state['container'])
+            state['containers'][state['container']['Id']]=state['container'];alias(state['container'])
             return 0,b'container-id',b''
-        if args[0]=='ps':return 0,(b'fixed-container-id\n' if state['container'] else b''),b''
+        if args[0]=='ps':return 0,('\n'.join(state['containers'])+'\n').encode(),b''
         if args[0]=='inspect':
             if state.get('inspect_error'):return 1,b'',b'Cannot connect to daemon'
-            if state['container'] is None:return 1,b'',b'Error: No such object'
-            return 0,json.dumps([state['container']]).encode(),b''
+            container=find(args[1])
+            if container is None:return 1,b'',b'Error: No such object'
+            alias(container)
+            return 0,json.dumps([container]).encode(),b''
         if args[0]=='start' and 'input' not in kwargs:
+            alias(find(args[-1]))
             state['container']['State']['Running']=True
             return 0,b'',b''
         if args[0] in ('start','exec'):
             reusable=args[0]=='exec'
+            alias(find(args[2] if reusable else args[-1]))
+            if state['container'] is None:return 127,b'',b'No such container'
             request=json.loads(kwargs['input']);state['job']=request
             state['container']['State']['Running']=True
             if state['behavior']=='timeout':raise TimeoutError()
@@ -71,6 +84,9 @@ def engine(monkeypatch,tmp_path):
                 state.setdefault('gateway_responses',[]).append(copy.deepcopy(reply))
                 data=reply['data']
                 if state.get('result_mutate'):data=state['result_mutate'](data)
+            elif request['job']=='checkpoint_probe_v1':
+                if state.get('checkpoint_hook'):state['checkpoint_hook']()
+                data=copy.deepcopy(state.get('checkpoint',{'adapter':'fixed_jobs_v1','recoverable':True,'files':[],'reason_codes':[]}))
             else:data=worker['pricing'](request['data'])
             files=None
             if request['job']=='pricing_export_v1':
@@ -84,10 +100,14 @@ def engine(monkeypatch,tmp_path):
             if state['behavior']=='bad_output':result['host_path']='/etc/passwd'
             return 0,json.dumps(result).encode(),b''
         if args[0] in ('stop','kill'):
+            alias(find(args[-1]))
             if not state.get('refuse_stop'):state['container']['State']['Running']=False
             return 0,b'',b''
         if args[0]=='rm':
-            if not state.get('refuse_stop'):state['container']=None
+            container=find(args[-1])
+            if not state.get('refuse_stop'):
+                if container:state['containers'].pop(container['Id'],None)
+                alias(next(iter(state['containers'].values()),None))
             return 0,b'',b''
         raise AssertionError(args)
     monkeypatch.setattr(s,'command',command)

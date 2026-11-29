@@ -16,6 +16,7 @@ export type Run = {
   state_version: number;
   archived?: boolean;
   requires_reconciliation?: boolean;
+  sandbox_attention?: string;
   question: string;
   status: string;
   created_at: number;

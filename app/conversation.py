@@ -146,8 +146,13 @@ async def route(session_id, shop, text, messages, session):
         def fence(conn):
             if time.monotonic()>=deadline:raise ExecutionError('会话任务已超时')
         ctx={'workspace':shop,'run_id':str(uuid4()),'step_id':'task',
-             'attempt_id':str(uuid4()),'assert_current':fence,'deadline_monotonic':deadline}
-        async with task_scope(ctx):return await dispatch(session_id, shop, text, messages, session)
+             'attempt_id':str(uuid4()),'assert_current':fence,'deadline_monotonic':deadline,'session_id':session_id}
+        async with task_scope(ctx) as task:
+            outcome=await dispatch(session_id, shop, text, messages, session)
+            if outcome.get('run',{}).get('status')=='needs_input' and task.created and not task.failed and not task.closed:
+                from app.sandbox_idle import park
+                await park(task,source_kind='conversation_run',source_id=outcome['run']['id'],session_id=session_id)
+            return outcome
 
 
 async def dispatch(session_id, shop, text, messages, session):
@@ -197,8 +202,13 @@ async def dispatch(session_id, shop, text, messages, session):
         raise model.ModelError("路由参数格式无效，请重试或补充问题") from None
     from app.task_sandbox import active_task
     task=active_task.get()
+    if task is not None:
+        previous=store.get((session.get('last_run') or {}).get('id',''),'conversation_run',shop)
+        if previous and previous.get('status')=='needs_input' and previous.get('route')==name and previous.get('session_id')==session_id and previous.get('sandbox_task_id'):
+            task.bind_run(previous['sandbox_task_id'])
     run = {
-        "id": task.ctx['run_id'] if task is not None else str(uuid4()),
+        "id": str(uuid4()),
+        "sandbox_task_id":task.ctx['run_id'] if task is not None else None,
         "session_id": session_id,
         "question": text,
         "route": name,

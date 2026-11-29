@@ -124,12 +124,41 @@ def api_request(data):
     return value['data']
 
 
+def checkpoint_probe(data):
+    """Inventory only, never export file bodies or claim process snapshots."""
+    if data:raise ValueError('Unexpected checkpoint arguments')
+    import re
+    reasons=[];files=[]
+    for entry in Path('/proc').iterdir():
+        if entry.name.isdigit() and int(entry.name) not in (1,os.getpid()):
+            try:
+                state=(entry/'stat').read_text().split(') ',1)[1].split()[0]
+                if state!='Z':reasons.append('additional_processes')
+            except FileNotFoundError:pass
+    if any(Path('/tmp').iterdir()):reasons.append('unregistered_temporary_files')
+    import itertools
+    for index,folder in enumerate(Path('/work').iterdir()):
+        if index>=32:reasons.append('checkpoint_file_limit');break
+        if folder.is_symlink() or not re.fullmatch(r'output-[a-f0-9]{32}',folder.name) or not folder.is_dir():
+            reasons.append('unregistered_work_files');continue
+        if {p.name for p in itertools.islice(folder.iterdir(),3)}!={'pricing.json','intermediate.json'}:
+            reasons.append('incomplete_output_directory');continue
+        for name in ('pricing.json','intermediate.json'):
+            if len(files)>=64:reasons.append('checkpoint_file_limit');break
+            try:
+                item=package_file(folder,name,'temporary')
+                files.append({'path':folder.name+'/'+name,'sha256':item['sha256'],'bytes':item['size']})
+            except (OSError,ValueError):reasons.append('unsafe_work_file')
+    return {'adapter':'fixed_jobs_v1','recoverable':not reasons,'reason_codes':sorted(set(reasons)),
+            'files':sorted(files,key=lambda item:item['path'])}
+
+
 def main():
     raw=sys.stdin.buffer.readline(65537)
     if len(raw)>65536:raise ValueError('Input too large')
     request=json.loads(raw)
     if set(request)!={'job','data','limits'} or not isinstance(request['data'],dict):raise ValueError('Invalid request')
-    jobs={'pricing_v1':pricing,'pricing_export_v1':pricing_export,'selftest_v1':selftest,'oom_probe_v1':oom_probe,'timeout_probe_v1':timeout_probe,'api_gateway_v1':api_request}
+    jobs={'pricing_v1':pricing,'pricing_export_v1':pricing_export,'selftest_v1':selftest,'oom_probe_v1':oom_probe,'timeout_probe_v1':timeout_probe,'api_gateway_v1':api_request,'checkpoint_probe_v1':checkpoint_probe}
     if request['job'] not in jobs:raise ValueError('Unknown job')
     probe=runtime_probe({})
     limits=probe['limits'];expected=request['limits']
@@ -155,7 +184,10 @@ def main():
 
 if __name__=='__main__':
     try:
-        if sys.argv[1:]==['--idle']:time.sleep(3600)
+        if sys.argv[1:]==['--idle']:
+            import signal
+            signal.signal(signal.SIGTERM,lambda signum,frame:sys.exit(0))
+            while True:time.sleep(3600)  # Lifetime is controlled by verified idle reclamation.
         elif sys.argv[1:]:raise ValueError('Unexpected command')
         else:main()
     except Exception:

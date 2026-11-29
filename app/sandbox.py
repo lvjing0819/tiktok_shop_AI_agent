@@ -14,9 +14,9 @@ from app import store
 from app.tool_registry import ExecutionError
 
 PROJECT='tiktok-shop-agent-sandbox-v1-'+hashlib.sha256(str(Path(__file__).resolve().parents[1]).encode()).hexdigest()[:12]
-IMAGE_VERSION='v4'
-IMAGE_TAG='tiktok-shop-agent-sandbox:v4'
-POLICY_VERSION='task-lifetime-v4'
+IMAGE_VERSION='v5'
+IMAGE_TAG='tiktok-shop-agent-sandbox:v5'
+POLICY_VERSION='idle-checkpoint-v5'
 MAX_INPUT=65536
 MAX_OUTPUT=32768
 
@@ -296,12 +296,14 @@ async def status():
         rc,out,_=await command(['image','inspect',IMAGE_TAG],timeout=5)
         image=json.loads(out)[0] if rc==0 else {}
         image_ready=bool(re.fullmatch(r'sha256:[0-9a-f]{64}',image.get('Id','')) and image.get('Config',{}).get('Labels',{}).get('ai.tiktok.shop.sandbox')==IMAGE_VERSION)
+        from app.sandbox_idle import timeout_seconds
         return {'ready':image_ready and info.get('CgroupVersion')=='2' and any('seccomp' in str(v) for v in info.get('SecurityOptions',[])),
                 'image_ready':image_ready,'cgroup_version':info.get('CgroupVersion'),
                 'security_options':info.get('SecurityOptions',[]),'policy_version':POLICY_VERSION,
                 'execution':'fixed offline jobs and private-channel API gateway',
                 'agent_sandbox_granularity':'task',
-                'task_lifecycle':'lazy create; share across steps; destroy at completion/pause/cancellation/failure',
+                'task_lifecycle':'lazy create; retain while waiting; verified checkpoint before idle reclamation',
+                'idle_policy':{'timeout_seconds':timeout_seconds(),'unrestorable':'retain_and_alert'},
                 'api_gateway':{'transport':'private_stdio','direct_network':False,'read_only':True},'user_namespace_enforced':False}
     except (SandboxError,OSError,TimeoutError,ValueError,IndexError,TypeError,KeyError):return {'ready':False,'reason':'尚未连接可用Docker运行环境'}
 
@@ -329,6 +331,10 @@ async def recover_expired():
         # Also catch containers created late after a cancelled create RPC.
         invalid=item.get('stopped_confirmed',False) or item.get('deadline_at',float('inf'))<time.time()
         run=store.get(item['run_id'],'operation_run',workspace)
+        if item.get('granularity')=='task' and not item.get('stopped_confirmed') and (item['status'] in ('idle','parking','checkpointing','adopting','reaping') or run and run['status'] in ('waiting_input','waiting_approval')):
+            from app import sandbox_idle
+            if await sandbox_idle.recover(item,workspace):recovered+=1
+            continue
         if run:
             if item.get('granularity')=='task':
                 invalid=invalid or run['status']!='running' or run.get('lease_owner')!=item.get('task_owner') or run.get('lease_until',0)<time.time()

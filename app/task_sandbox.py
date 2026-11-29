@@ -2,8 +2,8 @@
 
 The fixed idle entrypoint holds the container; each reviewed operation is a
 short-lived exec process. No transport/event-loop handles survive between the
-Harness's asyncio.run calls. A paused task releases its environment; resuming
-rebuilds it from validated persisted inputs, never a different task's container.
+Harness's asyncio.run calls. Waiting environments are handed to the durable
+idle manager; reclaim requires verified recovery data, never another task's box.
 """
 import asyncio
 from contextlib import asynccontextmanager
@@ -39,6 +39,16 @@ class TaskSandbox:
         self.busy=False;self.calls=0;self.failed=False
         self.error_code=None
         self.remote_started=False
+        self.container_id=None;self.parked=False;self.runtime_state_required=False
+
+    def require_runtime(self):
+        """Trusted tool adapter marks necessary state without a save/restore adapter."""
+        self.runtime_state_required=True
+        if self.created:s.audit(self.ctx,self.key,runtime_state_required=True)
+
+    def bind_run(self,key):
+        if self.created or self.calls:raise ExecutionError('已经执行的沙箱不能改绑任务')
+        self.ctx['run_id']=key;self.labels=s.identity(self.ctx,self.key)
 
     async def check(self,ctx):
         if self.closed:raise s.SandboxError('TASK_SANDBOX_CLOSED','任务沙箱已回收，需重新开始任务执行')
@@ -51,6 +61,8 @@ class TaskSandbox:
     async def ensure(self,ctx):
         await self.check(ctx)
         if self.ready:return
+        from app import sandbox_idle
+        if await sandbox_idle.adopt(self):return
         with store.db(write=True) as conn:
             # Includes old per-call runs: never bypass unconfirmed cleanup.
             for raw, in conn.execute(select(store.records.c.payload).where(store.records.c.kind=='sandbox_run',store.records.c.shop==ctx['workspace'])):
@@ -63,14 +75,16 @@ class TaskSandbox:
                 'policy_version':s.POLICY_VERSION,'status':'preparing','job':'task',
                 'container':self.name,'labels':self.labels,'policy':asdict(self.policy),
                 'deadline_at':time.time()+max(0,self.ctx['deadline_monotonic']-time.monotonic())+90,
-                'call_count':0},ctx['workspace'])
+                'call_count':0,'plan_hash':self.ctx.get('plan_hash'),'plan_revision':self.ctx.get('plan_revision'),
+                'runtime_state_required':self.runtime_state_required},ctx['workspace'])
+            store.put(conn,sandbox_idle.HEAD,{'id':ctx['run_id'],'sandbox_id':self.key},ctx['workspace'])
         rc,out,_=await s.command(['info','--format','{{json .}}'],limit=131072)
         if rc:raise s.SandboxError('RUNTIME_UNAVAILABLE','Docker未就绪')
         info=json.loads(out)
         if info.get('CgroupVersion')!='2' or not any('seccomp' in str(v) for v in info.get('SecurityOptions',[])):
             raise s.SandboxError('RUNTIME_UNAVAILABLE','任务沙箱需要cgroup v2与seccomp')
         rc,out,_=await s.command(['image','inspect',s.IMAGE_TAG])
-        if rc:raise s.SandboxError('IMAGE_UNAVAILABLE','请先构建v4任务沙箱镜像')
+        if rc:raise s.SandboxError('IMAGE_UNAVAILABLE','请先构建v5任务沙箱镜像')
         self.image=json.loads(out)[0];image_id=self.image['Id']
         if not re.fullmatch(r'sha256:[0-9a-f]{64}',image_id) or self.image['Config'].get('Labels',{}).get('ai.tiktok.shop.sandbox')!=s.IMAGE_VERSION:
             raise s.SandboxError('IMAGE_UNAVAILABLE','任务沙箱镜像校验失败')
@@ -91,17 +105,20 @@ class TaskSandbox:
         if rc:raise s.SandboxError('CREATE_FAILED','无法启动任务沙箱')
         await self.verify(running=True)
         self.ready=True
-        s.audit(self.ctx,self.key,status='running',image_id=image_id,started_at=time.time())
+        s.audit(self.ctx,self.key,status='running',image_id=image_id,container_id=self.container_id,started_at=time.time())
 
     async def verify(self,*,running=False):
-        item=await s.inspect(self.name)
+        item=await s.inspect(self.container_id or self.name)
         if item is None:raise s.SandboxError('STATE_UNKNOWN','无法确认任务沙箱状态')
         s.verify_container(item,self.labels,self.image['Id'],self.policy,self.image['Config'].get('Env'),task_mode=True)
+        if self.container_id and item['Id']!=self.container_id:raise s.SandboxError('POLICY_MISMATCH','任务容器身份发生变化')
+        self.container_id=item['Id']
         if running and not item.get('State',{}).get('Running'):raise s.SandboxError('STATE_UNKNOWN','任务沙箱已停止')
         if item.get('State',{}).get('OOMKilled'):raise s.SandboxError('MEMORY_LIMIT','任务沙箱超过内存限制')
         return item
 
     async def run(self,ctx,job,data,*,policy=None,gateway=None):
+        if self.parked:raise s.SandboxError('TASK_SANDBOX_IDLE','任务处于等待状态，旧执行者不能继续调用')
         if self.busy:raise s.SandboxError('TASK_SANDBOX_BUSY','同一任务沙箱暂不支持并行执行')
         if job not in ('pricing_v1','pricing_export_v1','api_gateway_v1') or (job=='api_gateway_v1')!=(gateway is not None):
             raise s.SandboxError('UNKNOWN_JOB','未登记的任务沙箱操作')
@@ -122,7 +139,7 @@ class TaskSandbox:
             call_audit(ctx,key,self.key,status='running',job=job,input_checksum=hashlib.sha256(request).hexdigest())
             s.audit(self.ctx,self.key,call_count=self.calls)
             options={'gateway':gateway,'gateway_errors':True,'limit':2_100_000} if gateway else {}
-            task=asyncio.create_task(s.command(['exec','--interactive',self.name,'python','-I','-B','/opt/shop-sandbox/worker.py'],
+            task=asyncio.create_task(s.command(['exec','--interactive',self.container_id,'python','-I','-B','/opt/shop-sandbox/worker.py'],
                 input=request,timeout=min(policy.timeout,max(.01,self.ctx['deadline_monotonic']-time.monotonic())),**options))
             while not task.done():
                 await asyncio.wait({task},timeout=.25);await self.check(ctx)
@@ -165,16 +182,17 @@ class TaskSandbox:
                 if gateway is not None and gateway.used:failure.observation['external_effect']='read_only_requests_possible'
                 raise failure from None
             if isinstance(exc,s.SandboxError):
-                exc.observation.update(sandbox_id=self.key,stopped_confirmed=self.closed)
+                existing=exc.observation.get('sandbox_id')
+                exc.observation.update(sandbox_id=existing or self.key,stopped_confirmed=self.closed if not existing or existing==self.key else False)
                 if gateway is not None and gateway.used:exc.observation['external_effect']='read_only_requests_possible'
             raise
         finally:self.busy=False
 
     async def close(self):
-        if self.closed:return
+        if self.closed or self.parked:return
         stopped=not self.created
         if self.created:
-            try:stopped=await asyncio.shield(s.stop_remove(self.name,self.labels))
+            try:stopped=await asyncio.shield(s.stop_remove(self.container_id or self.name,self.labels))
             except Exception:stopped=False
         # Do not invent a sandbox_run when the task never needed a container.
         with store.db() as conn:record=store.get(self.key,'sandbox_run',self.ctx['workspace'],conn)
@@ -205,5 +223,6 @@ async def task_scope(ctx):
         task.failed=True
         raise
     finally:
-        try:await task.close()
+        try:
+            if not task.parked:await task.close()
         finally:active_task.reset(token)

@@ -368,4 +368,4 @@ async def preflight(workspace,service):
     if task is not None:await task.check(scope.ctx)
     state=await sandbox.status()
     if not state.get('ready'):
-        raise deny('RUNTIME_UNAVAILABLE','API 沙箱未就绪，请先安装启动 Docker 并构建 v4 镜像；不会直接执行查询')
+        raise deny('RUNTIME_UNAVAILABLE','API 沙箱未就绪，请先安装启动 Docker 并构建 v5 镜像；不会直接执行查询')
