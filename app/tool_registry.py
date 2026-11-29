@@ -32,7 +32,8 @@ class Tool:
             raise ValueError('Unknown tool effect')
 
     def public(self):
-        return {k: getattr(self, k) for k in ('name', 'description', 'agents', 'schema', 'effect', 'timeout_seconds', 'available', 'version', 'output_schema', 'execution', 'sandbox_job')}
+        return {**{k: getattr(self, k) for k in ('name', 'description', 'agents', 'schema', 'effect', 'timeout_seconds', 'available', 'version', 'output_schema', 'execution', 'sandbox_job')},
+                'sandbox_granularity':'task' if self.sandbox_job else None}
 
 
 class Registry:

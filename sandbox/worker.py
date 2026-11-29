@@ -140,15 +140,23 @@ def main():
         or os.statvfs('/work').f_frsize*os.statvfs('/work').f_blocks>expected['tmp_bytes']
         or int(limits['pids.max'])>expected['pids'] or quota/period>expected['nano_cpus']/1_000_000_000):
         raise ValueError('Isolation not enforced')
-    answer={'protocol':1,'job':request['job'],'data':jobs[request['job']](request['data'])}
     if request['job']=='pricing_export_v1':
-        answer['files']=[package_file('/work/output','pricing.json','output'),package_file('/work/output','intermediate.json','temporary')]
+        from uuid import uuid4
+        folder=Path('/work')/('output-'+uuid4().hex)
+        result=pricing_export(request['data'],folder)
+    else:result=jobs[request['job']](request['data'])
+    answer={'protocol':1,'job':request['job'],'data':result}
+    if request['job']=='pricing_export_v1':
+        answer['files']=[package_file(folder,'pricing.json','output'),package_file(folder,'intermediate.json','temporary')]
     usage=resource.getrusage(resource.RUSAGE_SELF)
     answer['usage']={'cpu_seconds':round(usage.ru_utime+usage.ru_stime,6),'peak_rss_kib':usage.ru_maxrss}
     sys.stdout.write(json.dumps(answer,ensure_ascii=False,separators=(',',':'))+'\n')
 
 
 if __name__=='__main__':
-    try:main()
+    try:
+        if sys.argv[1:]==['--idle']:time.sleep(3600)
+        elif sys.argv[1:]:raise ValueError('Unexpected command')
+        else:main()
     except Exception:
         sys.stderr.write('Sandbox job rejected or failed\n');sys.exit(2)

@@ -141,7 +141,13 @@ def send(session_id, shop, text):
 
 async def route(session_id, shop, text, messages, session):
     async with asyncio.timeout(210):
-        return await dispatch(session_id, shop, text, messages, session)
+        from app.task_sandbox import task_scope
+        deadline=time.monotonic()+210
+        def fence(conn):
+            if time.monotonic()>=deadline:raise ExecutionError('会话任务已超时')
+        ctx={'workspace':shop,'run_id':str(uuid4()),'step_id':'task',
+             'attempt_id':str(uuid4()),'assert_current':fence,'deadline_monotonic':deadline}
+        async with task_scope(ctx):return await dispatch(session_id, shop, text, messages, session)
 
 
 async def dispatch(session_id, shop, text, messages, session):
@@ -189,8 +195,10 @@ async def dispatch(session_id, shop, text, messages, session):
         Draft202012Validator(BY_NAME[name]["parameters"]).validate(args)
     except Exception:
         raise model.ModelError("路由参数格式无效，请重试或补充问题") from None
+    from app.task_sandbox import active_task
+    task=active_task.get()
     run = {
-        "id": str(uuid4()),
+        "id": task.ctx['run_id'] if task is not None else str(uuid4()),
         "session_id": session_id,
         "question": text,
         "route": name,
@@ -263,8 +271,8 @@ async def dispatch(session_id, shop, text, messages, session):
     if name in ("list_shop_shops", "query_shop"):
         try:
             if name == "list_shop_shops":
-                from app.api_gateway import direct
-                with direct(shop,'shop.discover',{}):data = await shop_api.shops(shop)
+                from app.api_gateway import direct_task
+                async with direct_task(shop,'shop.discover',{}):data = await shop_api.shops(shop)
                 run['evidence'] = [shop_conversation.discovery_evidence(data)]
                 run['data_verified'] = True
                 context['last_domain'] = 'shop'

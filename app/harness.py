@@ -527,14 +527,30 @@ def process_one():
                 if not renew(key,workspace,owner):break
             except Exception:break
     t=threading.Thread(target=heartbeat,daemon=True);t.start()
+    from app.task_sandbox import TaskSandbox,active_task
+    r=get(key,workspace)
+    def task_fence(conn):
+        current=lock(conn,key,workspace,owner)
+        if current['status']!='running':raise ExecutionError('任务已停止')
+        return current
+    task=TaskSandbox({'workspace':workspace,'run_id':key,'step_id':'task','attempt_id':owner,
+        'assert_current':task_fence,'deadline_monotonic':time.monotonic()+max(.01,r['budget']['max_active_seconds']-r['active_seconds'])})
+    task_token=active_task.set(task)
     try:
         graph().invoke({'run_id':key,'workspace':workspace,'owner':owner},{'recursion_limit':30})
         consolidate(key,workspace,owner)
     finally:
+        cleanup_error=None
+        try:asyncio.run(task.close())
+        except ExecutionError as exc:cleanup_error=exc
+        except Exception:cleanup_error=ExecutionError('无法确认或记录任务沙箱回收结果，请核对运行环境')
+        finally:active_task.reset(task_token)
         stop.set();t.join(timeout=1)
         with store.db(write=True) as conn:
             r=get(key,workspace,conn)
             if r.get('lease_owner')==owner:
+                if cleanup_error is not None:
+                    r['status']='blocked';timeline(r,'sandbox_cleanup_failed',error=str(cleanup_error))
                 r.update(lease_owner=None,lease_until=0,updated_at=time.time())
                 agent_state.save(conn,r,workspace)
     return True

@@ -31,7 +31,7 @@ def engine(monkeypatch,tmp_path):
         labels=dict(v.split('=',1) for i,v in enumerate(args) if i and args[i-1]=='--label')
         tmpfs=dict(v.split(':',1) for i,v in enumerate(args) if i and args[i-1]=='--tmpfs')
         return {'Id':'fixed-container-id','Image':state['image'],'Config':{'User':'65532:65532','Env':['PATH=/usr/local/bin'],
-            'Entrypoint':['python','-I','-B','/opt/shop-sandbox/worker.py'],'Labels':labels},'State':{'Running':False,'ExitCode':0},'Mounts':[],
+            'Entrypoint':['python','-I','-B','/opt/shop-sandbox/worker.py'],'Cmd':['--idle'] if args[-1]=='--idle' else None,'Labels':labels},'State':{'Running':False,'ExitCode':0},'Mounts':[],
             'HostConfig':{'ReadonlyRootfs':True,'Privileged':False,'NetworkMode':'none','Memory':int(option('--memory')),
             'MemorySwap':int(option('--memory-swap')),'NanoCpus':int(float(option('--cpus'))*1e9),'PidsLimit':int(option('--pids-limit')),
             'IpcMode':'private','CgroupnsMode':'private','Binds':None,'PidMode':'','UTSMode':'','CapAdd':None,'CapDrop':['ALL'],
@@ -49,7 +49,11 @@ def engine(monkeypatch,tmp_path):
             if state.get('inspect_error'):return 1,b'',b'Cannot connect to daemon'
             if state['container'] is None:return 1,b'',b'Error: No such object'
             return 0,json.dumps([state['container']]).encode(),b''
-        if args[0]=='start':
+        if args[0]=='start' and 'input' not in kwargs:
+            state['container']['State']['Running']=True
+            return 0,b'',b''
+        if args[0] in ('start','exec'):
+            reusable=args[0]=='exec'
             request=json.loads(kwargs['input']);state['job']=request
             state['container']['State']['Running']=True
             if state['behavior']=='timeout':raise TimeoutError()
@@ -60,7 +64,10 @@ def engine(monkeypatch,tmp_path):
                 gateway=kwargs['gateway']
                 frame={'protocol':1,'kind':'gateway_request',**request['data']}
                 if state.get('frame_mutate'):state['frame_mutate'](frame)
-                reply=await gateway.dispatch(frame)
+                try:reply=await gateway.dispatch(frame)
+                except Exception as exc:
+                    if kwargs.get('gateway_errors') and gateway.error is exc:return 2,b'',b'Gateway request failed'
+                    raise
                 state.setdefault('gateway_responses',[]).append(copy.deepcopy(reply))
                 data=reply['data']
                 if state.get('result_mutate'):data=state['result_mutate'](data)
@@ -70,7 +77,7 @@ def engine(monkeypatch,tmp_path):
                 folder=tmp_path/('output-'+str(len(calls)))
                 data=worker['pricing_export'](request['data'],folder)
                 files=[worker['package_file'](folder,'pricing.json','output'),worker['package_file'](folder,'intermediate.json','temporary')]
-            state['container']['State']['Running']=False
+            state['container']['State']['Running']=reusable
             state['container']['State']['OOMKilled']=state['behavior']=='oom'
             result={'protocol':1,'job':request['job'],'data':data,'usage':{'cpu_seconds':.01,'peak_rss_kib':8000}}
             if files is not None:result['files']=files

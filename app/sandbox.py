@@ -14,9 +14,9 @@ from app import store
 from app.tool_registry import ExecutionError
 
 PROJECT='tiktok-shop-agent-sandbox-v1-'+hashlib.sha256(str(Path(__file__).resolve().parents[1]).encode()).hexdigest()[:12]
-IMAGE_VERSION='v3'
-IMAGE_TAG='tiktok-shop-agent-sandbox:v3'
-POLICY_VERSION='mediated-api-v3'
+IMAGE_VERSION='v4'
+IMAGE_TAG='tiktok-shop-agent-sandbox:v4'
+POLICY_VERSION='task-lifetime-v4'
 MAX_INPUT=65536
 MAX_OUTPUT=32768
 
@@ -52,7 +52,7 @@ def cli_env():
     return {key:os.environ[key] for key in allowed if key in os.environ}
 
 
-async def command(args,*,input=None,timeout=15,limit=MAX_OUTPUT,gateway=None):
+async def command(args,*,input=None,timeout=15,limit=MAX_OUTPUT,gateway=None,gateway_errors=False):
     proc=await asyncio.create_subprocess_exec(docker(),*args,stdin=asyncio.subprocess.PIPE if input is not None else asyncio.subprocess.DEVNULL,
               stdout=asyncio.subprocess.PIPE,stderr=asyncio.subprocess.PIPE,env=cli_env(),limit=limit+1024)
     async def read(stream):
@@ -75,7 +75,12 @@ async def command(args,*,input=None,timeout=15,limit=MAX_OUTPUT,gateway=None):
         if len(line)>65536:raise SandboxError('INPUT_LIMIT','网关请求过大')
         try:frame=json.loads(line)
         except (ValueError,TypeError):raise SandboxError('GATEWAY_DENIED','网关请求格式无效') from None
-        response=await gateway.dispatch(frame)
+        try:response=await gateway.dispatch(frame)
+        except Exception as exc:
+            if not gateway_errors or gateway.error is not exc:raise
+            # The fixed worker exits on this frame. Do not abandon a live exec
+            # process on a recoverable upstream business error.
+            response={'protocol':1,'kind':'gateway_error','code':'UPSTREAM_FAILED'}
         raw=json.dumps(response,ensure_ascii=False,separators=(',',':'),allow_nan=False).encode()+b'\n'
         if len(raw)>limit:raise SandboxError('OUTPUT_LIMIT','网关回复过大')
         proc.stdin.write(raw);await proc.stdin.drain();proc.stdin.close()
@@ -120,7 +125,7 @@ async def inspect(name):
     except (ValueError,IndexError,TypeError):raise SandboxError('RUNTIME_PROTOCOL','容器状态返回无效') from None
 
 
-def verify_container(item,labels,image_id,policy,image_env):
+def verify_container(item,labels,image_id,policy,image_env,*,task_mode=False):
     h=item['HostConfig'];c=item['Config']
     expected={'ReadonlyRootfs':True,'Privileged':False,'NetworkMode':'none','Memory':policy.memory,
               'MemorySwap':policy.memory,'NanoCpus':policy.nano_cpus,'PidsLimit':policy.pids,
@@ -128,6 +133,7 @@ def verify_container(item,labels,image_id,policy,image_env):
     if any(h.get(k)!=v for k,v in expected.items()):raise SandboxError('POLICY_MISMATCH','容器资源或隔离配置未生效')
     if c.get('User')!='65532:65532' or item['Image']!=image_id or c.get('Entrypoint')!=['python','-I','-B','/opt/shop-sandbox/worker.py']:
         raise SandboxError('POLICY_MISMATCH','容器身份、镜像或入口不符合固定策略')
+    if task_mode and c.get('Cmd')!=['--idle']:raise SandboxError('POLICY_MISMATCH','任务容器入口参数不符合策略')
     if any(c.get('Labels',{}).get(k)!=v for k,v in labels.items()) or h.get('Binds') or any(m.get('Type')!='tmpfs' or m.get('Destination') not in ('/work','/tmp') for m in item.get('Mounts',[])):
         raise SandboxError('POLICY_MISMATCH','容器标签或挂载不符合固定策略')
     if sorted(c.get('Env') or [])!=sorted(image_env or []):raise SandboxError('POLICY_MISMATCH','拒绝容器注入的额外环境变量或代理配置')
@@ -169,6 +175,14 @@ async def current(ctx):
 
 
 async def run_job(ctx,job,data,*,policy=None,gateway=None):
+    from app.task_sandbox import active_task
+    task=active_task.get()
+    if task is not None:
+        return await task.run(ctx,job,data,policy=policy,gateway=gateway)
+    return await _run_single_job(ctx,job,data,policy=policy,gateway=gateway)
+
+
+async def _run_single_job(ctx,job,data,*,policy=None,gateway=None):
     if job not in ('pricing_v1','pricing_export_v1','selftest_v1','oom_probe_v1','timeout_probe_v1','api_gateway_v1'):raise SandboxError('UNKNOWN_JOB','未登记的沙箱任务')
     if (job=='api_gateway_v1') != (gateway is not None):raise SandboxError('GATEWAY_DENIED','API执行必须绑定本次网关授权')
     policy=policy or Policy()
@@ -286,6 +300,8 @@ async def status():
                 'image_ready':image_ready,'cgroup_version':info.get('CgroupVersion'),
                 'security_options':info.get('SecurityOptions',[]),'policy_version':POLICY_VERSION,
                 'execution':'fixed offline jobs and private-channel API gateway',
+                'agent_sandbox_granularity':'task',
+                'task_lifecycle':'lazy create; share across steps; destroy at completion/pause/cancellation/failure',
                 'api_gateway':{'transport':'private_stdio','direct_network':False,'read_only':True},'user_namespace_enforced':False}
     except (SandboxError,OSError,TimeoutError,ValueError,IndexError,TypeError,KeyError):return {'ready':False,'reason':'尚未连接可用Docker运行环境'}
 
@@ -314,8 +330,11 @@ async def recover_expired():
         invalid=item.get('stopped_confirmed',False) or item.get('deadline_at',float('inf'))<time.time()
         run=store.get(item['run_id'],'operation_run',workspace)
         if run:
-            state=run.get('steps',{}).get(item.get('step_id'),{})
-            invalid=invalid or run['status']!='running' or state.get('attempt_id')!=item.get('attempt_id') or run.get('lease_until',0)<time.time()
+            if item.get('granularity')=='task':
+                invalid=invalid or run['status']!='running' or run.get('lease_owner')!=item.get('task_owner') or run.get('lease_until',0)<time.time()
+            else:
+                state=run.get('steps',{}).get(item.get('step_id'),{})
+                invalid=invalid or run['status']!='running' or state.get('attempt_id')!=item.get('attempt_id') or run.get('lease_until',0)<time.time()
         if not invalid:continue
         try:
             stopped=await stop_remove(live.get(item['id'],item['container']),item['labels'])

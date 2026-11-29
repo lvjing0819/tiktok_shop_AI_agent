@@ -178,8 +178,8 @@ async def call(mcp, available, name, arguments):
 
 
 async def execute_read(shop, name, arguments):
-    from app.api_gateway import direct
-    with direct(shop,'social.analyze',{'name':name}):
+    from app.api_gateway import direct_task
+    async with direct_task(shop,'social.analyze',{'name':name}):
         async with session(shop) as mcp:
             available=await tools(mcp)
             return await call(mcp,available,name,arguments)

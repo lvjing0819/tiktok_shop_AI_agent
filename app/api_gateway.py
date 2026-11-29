@@ -5,7 +5,7 @@ The container has no network or platform credentials. OAuth and transport remain
 in this trusted credential boundary, not in the container's execution context.
 """
 import asyncio
-from contextlib import contextmanager
+from contextlib import contextmanager, asynccontextmanager
 from contextvars import ContextVar
 from functools import wraps
 import hashlib
@@ -102,7 +102,13 @@ class Grant:
 
     def audit(self, status, **fields):
         if self.sandbox_id:
-            sandbox.audit(self.scope.ctx, self.sandbox_id, gateway={
+            audit=sandbox.audit
+            key=self.sandbox_id
+            if getattr(self,'call_id',None):
+                from app.task_sandbox import call_audit
+                key=self.call_id
+                audit=lambda ctx,key,**data:call_audit(ctx,key,self.sandbox_id,**data)
+            audit(self.scope.ctx, key, gateway={
                 'transport': 'private_stdio', 'service': self.scope.service,
                 'operation': self.operation, 'status': status,
                 'request_checksum': hashlib.sha256(encoded(self.arguments)).hexdigest(), **fields})
@@ -165,8 +171,9 @@ def isolated(tool):
             scope = active.get()
             if scope is not None:
                 if scope.service != TOOLS[tool] or scope.ctx['workspace'] != workspace: raise deny()
-                return await fn(*args, **kwargs)
-            with direct(workspace,tool,{k:v for k,v in values.items() if k not in ('shop','workspace','conversation_context','context','run')}):
+                from app.task_sandbox import task_scope
+                async with task_scope(scope.ctx):return await fn(*args, **kwargs)
+            async with direct_task(workspace,tool,{k:v for k,v in values.items() if k not in ('shop','workspace','conversation_context','context','run')}):
                 return await fn(*args, **kwargs)
         return wrapped
     return decorate
@@ -182,11 +189,22 @@ def direct(workspace, tool, arguments):
     alive=[True];deadline=time.monotonic()+240
     def fence(conn):
         if not alive[0] or time.monotonic()>=deadline:raise deny('GATEWAY_EXPIRED')
-    ctx={'workspace':workspace,'run_id':'api-'+str(uuid4()),'step_id':tool,
+    from app.task_sandbox import active_task
+    root=active_task.get()
+    if root is not None and root.ctx['workspace']!=workspace:raise deny()
+    if root is not None:deadline=min(deadline,root.ctx['deadline_monotonic'])
+    ctx={'workspace':workspace,'run_id':root.ctx['run_id'] if root else 'api-'+str(uuid4()),'step_id':tool,
          'attempt_id':str(uuid4()),'assert_current':fence,'deadline_monotonic':deadline}
     with execution(ctx,tool,arguments) as created:
         try:yield created
         finally:alive[0]=False
+
+
+@asynccontextmanager
+async def direct_task(workspace,tool,arguments):
+    from app.task_sandbox import task_scope
+    with direct(workspace,tool,arguments) as scope:
+        async with task_scope(scope.ctx):yield scope
 
 
 class MCPSession:
@@ -345,6 +363,9 @@ async def preflight(workspace,service):
     if scope is None:return
     if scope.ctx['workspace']!=workspace or scope.service!=service:raise deny()
     await scope.current()
+    from app.task_sandbox import active_task
+    task=active_task.get()
+    if task is not None:await task.check(scope.ctx)
     state=await sandbox.status()
     if not state.get('ready'):
-        raise deny('RUNTIME_UNAVAILABLE','API 沙箱未就绪，请先安装启动 Docker 并构建 v3 镜像；不会直接执行查询')
+        raise deny('RUNTIME_UNAVAILABLE','API 沙箱未就绪，请先安装启动 Docker 并构建 v4 镜像；不会直接执行查询')

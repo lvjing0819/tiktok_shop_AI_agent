@@ -85,7 +85,16 @@ def router(scope):
     def sandbox_runs(key:str,workspace=Depends(scope)):
         try:harness.get(key,workspace)
         except LookupError as e:raise HTTPException(404,str(e))
-        return sorted((item for item in store.list_records('sandbox_run',workspace) if item['run_id']==key),key=lambda i:i['created_at'])[-100:]
+        rows=sorted((item for item in store.list_records('sandbox_run',workspace) if item['run_id']==key),key=lambda i:i['created_at'])[-100:]
+        from sqlalchemy import select
+        import json
+        with store.db() as conn:
+            for item in rows:
+                if item.get('granularity')!='task':continue
+                entries=conn.execute(select(store.records.c.payload).where(store.records.c.kind=='sandbox_call',store.records.c.shop==workspace,store.records.c.id.like(item['id']+':%')).limit(101)).scalars().all()
+                item['executions']=sorted((json.loads(raw) for raw in entries[:100]),key=lambda c:c['created_at'])
+                item['executions_truncated']=len(entries)>100
+        return rows
     @r.get('/api/agent-artifacts/{key}')
     def artifact(key:str,workspace=Depends(scope)):
         item=store.get(key,'agent_artifact',workspace)

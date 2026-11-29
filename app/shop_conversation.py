@@ -1,7 +1,7 @@
 """Shop selection/clarification; deterministic reads reuse the HTTP adapter."""
 from pydantic import ValidationError
 from app import shop_api, shop_read
-from app.api_gateway import direct
+from app.api_gateway import direct_task
 
 
 def discovery_evidence(data):
@@ -26,7 +26,7 @@ async def query(workspace, args, context, run):
             params.pop('start_date', None)
             params.pop('end_date', None)
     selector = params.get('shop') or (previous.get('shop') if args.get('reuse_previous_shop') else None)
-    with direct(workspace,'shop.discover',{'selector':selector}):
+    async with direct_task(workspace,'shop.discover',{'selector':selector}):
         data, selected = await shop_read.discover(workspace, selector)
     run['evidence'] = [discovery_evidence(data)]
     if not selected:
@@ -78,7 +78,7 @@ async def query(workspace, args, context, run):
     sections, successes, errors = [], [], []
     for resource, request in requests:
         try:
-            with direct(workspace,'shop.query',{'operation':resource,**request.model_dump(mode='json')}):
+            async with direct_task(workspace,'shop.query',{'operation':resource,**request.model_dump(mode='json')}):
                 result = await shop_read.execute(workspace, resource, request, selected=selected)
             run['evidence'].extend(result['evidence'])
             sections.append(shop_read.render(result))
