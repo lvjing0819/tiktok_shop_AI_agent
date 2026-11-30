@@ -1,5 +1,10 @@
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Request
+import asyncio
 from pydantic import Field
+from typing import Annotated
+from uuid import UUID
+from fastapi.responses import Response
+from app import task_files
 from app import harness, leader, store, model, agent_artifacts
 from app.tool_registry import ExecutionError
 
@@ -7,6 +12,13 @@ from app.tool_registry import ExecutionError
 class PlanRequest(harness.Strict):
     question: str = Field(min_length=1,max_length=4000)
     budget: harness.Budget = Field(default_factory=harness.Budget)
+    file_ids: list[Annotated[str,Field(pattern=r'^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$')]] = Field(default_factory=list,max_length=8)
+
+
+class Upload(harness.Strict):
+    name: str = Field(min_length=1,max_length=105)
+    content_b64: str = Field(max_length=1398112)
+    allow_model: bool = Field(default=False,strict=True)
 
 
 class Revision(harness.Strict):
@@ -24,6 +36,36 @@ class Approval(Revision):
 
 def router(scope):
     r=APIRouter(tags=['Leader and business harness'])
+    @r.post('/api/task-files',status_code=201)
+    async def upload(request:Request,workspace=Depends(scope)):
+        # Enforce the wire limit while streaming, before JSON/Pydantic allocate
+        # an arbitrary body. Content-Length is not trusted or required.
+        raw=bytearray()
+        async for chunk in request.stream():
+            if len(raw)+len(chunk)>1_500_000:raise HTTPException(413,'上传请求超出大小限制')
+            raw.extend(chunk)
+        try:body=Upload.model_validate_json(raw)
+        except ValueError:raise HTTPException(422,'文件上传字段或编码无效') from None
+        try:return await asyncio.to_thread(task_files.save,workspace,body.name,task_files.decode(body.content_b64),body.allow_model)
+        except ExecutionError as e:raise HTTPException(422,str(e))
+    @r.get('/api/task-files/{key}/download')
+    def download(key:UUID,workspace=Depends(scope)):
+        try:item,raw=task_files.read(workspace,str(key))
+        except LookupError as e:raise HTTPException(404,str(e))
+        except ExecutionError as e:raise HTTPException(409,str(e))
+        from urllib.parse import quote
+        with store.db(write=True) as conn:task_files.event(conn,workspace,item,'downloaded')
+        return Response(raw,media_type='application/octet-stream',headers={'Content-Disposition':"attachment; filename*=UTF-8''"+quote(item['name']), 'Cache-Control':'no-store','X-Content-Type-Options':'nosniff','Content-Security-Policy':"default-src 'none'"})
+    @r.delete('/api/task-files/{key}')
+    def delete_file(key:UUID,workspace=Depends(scope)):
+        try:return task_files.delete(workspace,str(key))
+        except LookupError as e:raise HTTPException(404,str(e))
+        except ExecutionError as e:raise HTTPException(409,str(e))
+    @r.get('/api/operations/{key}/files')
+    def files(key:str,workspace=Depends(scope)):
+        try:harness.get(key,workspace)
+        except LookupError as e:raise HTTPException(404,str(e))
+        return [task_files.metadata(i) for i in store.list_records(task_files.KIND,workspace) if i['run_id']==key and i['state']=='available']
     @r.get('/api/operations/tools')
     def tools(workspace=Depends(scope)):
         return {'tools':harness.registry().public(),'registry_version':'1','hot_reload':False}
@@ -36,7 +78,8 @@ def router(scope):
         return [{**{k:v for k,v in item.items() if k not in ('steps','events','lease_owner')}, 'progress':{'completed':sum(s['status']=='completed' for s in item['steps'].values()), 'total':len(item['plan']['steps'])}} for item in sorted(rows,key=lambda x:x['created_at'],reverse=True)[:100]]
     @r.post('/api/operations/plan',status_code=201)
     async def create(body:PlanRequest,workspace=Depends(scope)):
-        try:return await leader.plan(workspace,body.question,body.budget)
+        try:return await leader.plan(workspace,body.question,body.budget,file_ids=body.file_ids)
+        except LookupError as e:raise HTTPException(404,str(e))
         except (ExecutionError,model.ModelError) as e:raise HTTPException(502,str(e))
     @r.get('/api/operations/{key}')
     def detail(key:str,workspace=Depends(scope)):

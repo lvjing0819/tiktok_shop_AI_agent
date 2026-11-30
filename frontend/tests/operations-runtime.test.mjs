@@ -8,7 +8,7 @@ const require=createRequire(import.meta.url);
 require.extensions['.tsx']=(module,filename)=>module._compile(ts.transpileModule(fs.readFileSync(filename,'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022,jsx:ts.JsxEmit.ReactJSX,esModuleInterop:true}}).outputText,filename);
 
 async function render(t,overrides={}) {
- const {toolDefinitions=[],sandboxRecords=[],resourceAlerts=[],...runOverrides}=overrides;
+ const {toolDefinitions=[],sandboxRecords=[],resourceAlerts=[],taskFiles=[],...runOverrides}=overrides;
  const dom=new JSDOM('<!doctype html><html><body><div id="app"></div></body></html>',{url:'http://localhost/?view=operations'});
  dom.window.HTMLDialogElement.prototype.showModal=function(){this.open=true;};
  dom.window.HTMLDialogElement.prototype.close=function(){this.open=false;};
@@ -27,6 +27,8 @@ async function render(t,overrides={}) {
   if(path==='/operations')return [run];
   if(path==='/operations/tools')return {tools:toolDefinitions};
   if(path==='/sandbox/alerts')return resourceAlerts;
+  if(path==='/operations/r1/files')return taskFiles;
+  if(path.startsWith('/task-files/') && !path.endsWith('/download'))return {deleted:true};
   if(path==='/operations/r1/sandboxes')return sandboxRecords;
   if(path==='/operations/r1')return run;
   if(path.endsWith('/result'))return {summary:'Draft ready',data:{title:'Actual saved title'},evidence:[]};
@@ -115,4 +117,20 @@ test('resource incidents and external metrics are visible in the task center',as
  await click('刷新沙箱记录');
  assert.match(document.body.textContent,/进程\/线程 64 \/ 64/);
  assert.match(document.body.textContent,/环境停止已确认/);
+});
+
+
+test('task file results use their dedicated list instead of pricing file controls',async t=>{
+ const {document,logs,click}=await render(t,{status:'completed',taskFiles:[{id:'output-file',name:'summary.csv',size:100,source:'output'}]});
+ assert.match(document.body.textContent,/summary.csv/);
+ await click('删除文件');
+ assert.ok(logs.some(l=>l.path==='/task-files/output-file'));
+ assert.ok(!logs.some(l=>l.path==='/agent-files/output-file'));
+});
+
+test('code is visible before execution and new code tools expose execution records',async t=>{
+ const {document}=await render(t,{status:'draft',toolDefinitions:[{name:'sandbox.execute',execution:'sandbox_code'}],plan:{title:'CSV calculation',steps:[{id:'s1',agent:'product',goal:'Calculate',tool:'sandbox.execute',arguments:{runtime:'python',source:'print(2 + 3)'},bindings:{},depends_on:[],success_criteria:'Return total'}]}});
+ assert.match(document.body.textContent,/print\(2 \+ 3\)/);
+ assert.match(document.body.textContent,/沙箱执行记录/);
+ assert.ok(document.body.textContent.includes('确认并开始执行'));
 });

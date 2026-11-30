@@ -1,3 +1,4 @@
+import { TaskFileList, uploadTaskFiles } from './TaskFiles';
 import { MetricHelp } from "./MetricGuide";
 import { useEffect, useState } from "react";
 import type { Api, Run } from "./types";
@@ -22,6 +23,8 @@ export default function OperationsPanel({
   const [runs, setRuns] = useState<Run[]>([]),
     [active, setActive] = useState<Run | null>(null),
     [creating, setCreating] = useState(false),
+    [attachments, setAttachments] = useState<File[]>([]),
+    [allowFileModel, setAllowFileModel] = useState(false),
     [question, setQuestion] = useState(""),
     [busy, setBusy] = useState(false),
     [error, setError] = useState(""),
@@ -321,7 +324,12 @@ export default function OperationsPanel({
             onSubmit={(e) => {
               e.preventDefault();
               act(async () => {
-                const r = await api("/operations/plan", { question });
+                if(attachments.length && !allowFileModel) throw new Error('请确认允许附件内容和执行输出用于百炼分析');
+                const file_ids=await uploadTaskFiles(api,attachments);
+                let r:Run;
+                try {r = await api("/operations/plan", { question, file_ids });}
+                catch(e){await Promise.allSettled(file_ids.map(id=>api('/task-files/'+id,undefined,'DELETE')));throw e;}
+                setAttachments([]);setAllowFileModel(false);
                 setActive(r);
                 setEditor(JSON.stringify(r.plan, null, 2));
                 setCreating(false);
@@ -342,6 +350,11 @@ export default function OperationsPanel({
                 placeholder="例如：查询 MY 店铺昨天的订单，同时研究女士手表累计销量前3名，并汇总结果。"
               />
             </label>
+            <label>任务附件（可选）
+              <input type="file" multiple accept=".txt,.csv,.json,.md" disabled={busy} onChange={e=>{setAttachments(Array.from(e.target.files||[]));setAllowFileModel(false);}} />
+              <small>UTF-8 TXT、CSV、JSON、Markdown；单文件1MiB，总量4MiB，最多8个。仅绑定本次任务，不扫描本机目录。</small>
+            </label>
+            {attachments.length>0 && <label><input type="checkbox" checked={allowFileModel} disabled={busy} onChange={e=>setAllowFileModel(e.target.checked)}/>允许所选文件内容及执行输出发送至已配置的百炼模型，用于本任务分析。请先移除密钥和不必要的个人信息。</label>}
             <div className="prompt-example">
               <Icon name="spark" />
               <span>
@@ -354,7 +367,7 @@ export default function OperationsPanel({
               </p>
             )}
             <div className="form-footer">
-              <button disabled={busy || !question.trim()}>
+              <button disabled={busy || !question.trim() || (attachments.length>0 && !allowFileModel)}>
                 {busy ? "正在规划…" : "生成执行计划"}
                 <Icon name="arrow" size={15} />
               </button>
@@ -383,6 +396,7 @@ export default function OperationsPanel({
               {error.replace(/^Error: /, "")}
             </div>
           )}
+          <TaskFileList api={api} runId={active.id} updated={active.state_version} canDelete={["completed","failed","cancelled"].includes(active.status)}/>
           {active.plan.clarification && (
             <div className="inline-notice">
               <Icon name="alert" />
@@ -442,6 +456,7 @@ export default function OperationsPanel({
                     </div>
                     <h4>{s.goal}</h4>
                     <p className="completion-criteria">{s.success_criteria}</p>
+                    {s.tool==='sandbox.execute' && <details open className="step-data"><summary>执行代码 · {String(s.arguments.runtime || '')}</summary><pre className="code-block">{String(s.arguments.source || '代码来自显式步骤绑定，请核对计划')}</pre><p className="muted">确认并开始执行后运行；仅使用任务文件，默认断网，单次最多30秒。</p></details>}
                     {state?.error && <p className="error">{state.error}</p>}
                     {result && (
                       <>
@@ -457,7 +472,7 @@ export default function OperationsPanel({
                             const value=await api("/operations/"+active.id+"/steps/"+s.id+"/result");
                             setDeliveries(previous=>({...previous,[deliveryKey]:value}));
                           })}>读取完整交付物</button>}
-                          {result.data?.file_refs?.map((ref:any)=><div key={ref.file_id}>
+                          {result.data?.file_refs?.filter((ref:any)=>ref.storage_kind!=='task_file').map((ref:any)=><div key={ref.file_id}>
                             <p>文件交付物：{fileMetadata[ref.file_id]?.name || "定价报告"} · {!fileMetadata[ref.file_id] ? "保留状态待读取" : fileMetadata[ref.file_id].state!=="available" ? "文件已过期或回收" : fileMetadata[ref.file_id].pinned ? "长期保留" : "按产物期限保留"}</p>
                             <button disabled={busy} className="secondary" onClick={()=>act(async()=>{const metadata=await api("/agent-files/"+ref.file_id);setFileMetadata(old=>({...old,[ref.file_id]:metadata}));})}>读取文件信息</button>
                             <button disabled={busy || (fileMetadata[ref.file_id] && fileMetadata[ref.file_id].state!=="available")} className="secondary" onClick={()=>act(async()=>{
@@ -570,7 +585,7 @@ export default function OperationsPanel({
           }}>停止任务</button>}
           {active.requires_reconciliation && <p className="error">停止前已有外部操作尝试，平台实际结果仍需核对。</p>}
           {active.sandbox_attention && <p className="error">执行环境需要处理：{active.sandbox_attention}</p>}
-          {active.plan.steps.some(step=>tools.some(tool=>tool.name===step.tool && ['service_with_sandbox','service_with_api_sandbox'].includes(tool.execution ?? ''))) && <details>
+          {active.plan.steps.some(step=>tools.some(tool=>tool.name===step.tool && ['service_with_sandbox','service_with_api_sandbox','sandbox_file','sandbox_code'].includes(tool.execution ?? ''))) && <details>
             <summary>沙箱执行记录</summary>
             <button className="secondary" disabled={busy} onClick={()=>act(async()=>setSandboxRuns(await api("/operations/"+active.id+"/sandboxes")))}>刷新沙箱记录</button>
             {sandboxRuns && (sandboxRuns.length ? sandboxRuns.map(item=><div key={item.id}>

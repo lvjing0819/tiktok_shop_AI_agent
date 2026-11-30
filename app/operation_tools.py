@@ -170,6 +170,16 @@ async def social(ctx,args):
 
 
 def validate_delivery(tool, data, workspace, conn=None):
+    if tool=='sandbox.execute':
+        # A saved stdout/file result is not a checkpoint of an arbitrary runtime.
+        # Revisions require an explicit new execution; receipt recovery must not
+        # pretend that vanished temporary state has been restored.
+        raise ExecutionError('代码步骤的临时状态不能由交付物恢复，请修订并确认重新执行')
+    if tool=='files.read':
+        from app import task_files
+        try:task_files.get(workspace,data['file']['file_id'],conn)
+        except (LookupError,KeyError):raise ExecutionError('读取依据的任务文件已不存在') from None
+        return
     if tool not in ('content.draft','product.prepare_listing'):return
     if conn is None:
         with store.db() as opened:return validate_delivery(tool,data,workspace,opened)
@@ -221,4 +231,5 @@ def build_registry():
         Tool('media.generate','真实图片与视频生成尚未接入；只能生成素材需求，不能声称已生成媒体。',('content',),schema({'content_draft_id':ID},['content_draft_id']),unavailable,available=False),
         Tool('warehouse.sync','仓库API由用户暂时留空，未接入；仅可人工维护库存。',('product',),schema({'warehouse_id':ID},['warehouse_id']),unavailable,available=False),
     ]
-    return Registry(tools)
+    from app.local_tools import tools as local_tools
+    return Registry(tools+local_tools())

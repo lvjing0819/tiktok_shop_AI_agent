@@ -1,5 +1,5 @@
 FROM python:3.12-slim
-LABEL ai.tiktok.shop.sandbox="v5"
+LABEL ai.tiktok.shop.sandbox="v6"
 COPY --chmod=0444 worker.py /opt/shop-sandbox/worker.py
 USER 65532:65532
 WORKDIR /work

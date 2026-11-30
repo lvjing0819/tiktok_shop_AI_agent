@@ -116,6 +116,8 @@ def validate_plan(plan):
     reg = registry()
     for s in plan.steps:
         tool = reg.get(s.tool, s.agent)
+        if s.tool=='sandbox.execute' and (set(s.bindings)&{'source','runtime'} or not isinstance(s.arguments.get('source'),str) or s.arguments.get('runtime') not in ('python','shell')):
+            raise ExecutionError('执行代码和运行类型必须直接写入待确认计划，不能从文件或其他步骤动态绑定')
         if not s.bindings:
             try:
                 Draft202012Validator(tool.schema).validate(s.arguments)
@@ -128,7 +130,7 @@ def validate_plan(plan):
     return plan
 
 
-def create(workspace, question, plan, budget=None, session_id=None):
+def create(workspace, question, plan, budget=None, session_id=None, file_ids=None):
     plan = validate_plan(plan)
     value = plan.model_dump()
     if redact(value) != value:raise ExecutionError('计划包含敏感字段，拒绝保存或执行')
@@ -139,6 +141,8 @@ def create(workspace, question, plan, budget=None, session_id=None):
     agent_state.initialize(item)
     timeline(item, 'plan_created', revision=1)
     with store.db(write=True) as conn:
+        from app import task_files
+        task_files.bind(conn,workspace,item['id'],file_ids or [])
         store.put(conn,'operation_run',redact(item),workspace)
         for event in item['events']:store.put(conn,'agent_event',{**event,'run_id':item['id'],'plan_revision':1,'state_version':1},workspace)
     return item

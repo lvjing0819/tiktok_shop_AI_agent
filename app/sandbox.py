@@ -15,9 +15,9 @@ from app.tool_registry import ExecutionError
 from app.sandbox_failure import safe_text, diagnostics
 
 PROJECT='tiktok-shop-agent-sandbox-v1-'+hashlib.sha256(str(Path(__file__).resolve().parents[1]).encode()).hexdigest()[:12]
-IMAGE_VERSION='v5'
-IMAGE_TAG='tiktok-shop-agent-sandbox:v5'
-POLICY_VERSION='idle-checkpoint-v5'
+IMAGE_VERSION='v6'
+IMAGE_TAG='tiktok-shop-agent-sandbox:v6'
+POLICY_VERSION='task-code-v6'
 MAX_INPUT=65536
 MAX_OUTPUT=32768
 
@@ -328,7 +328,7 @@ async def status():
         return {'ready':image_ready and info.get('CgroupVersion')=='2' and any('seccomp' in str(v) for v in info.get('SecurityOptions',[])),
                 'image_ready':image_ready,'cgroup_version':info.get('CgroupVersion'),
                 'security_options':info.get('SecurityOptions',[]),'policy_version':POLICY_VERSION,
-                'execution':'fixed offline jobs and private-channel API gateway',
+                'execution':'task-bound offline Shell/Python, text files and private-channel API gateway',
                 'agent_sandbox_granularity':'task',
                 'task_lifecycle':'lazy create; retain while waiting; verified checkpoint before idle reclamation',
                 'idle_policy':{'timeout_seconds':timeout_seconds(),'unrestorable':'retain_and_alert'},

@@ -153,13 +153,133 @@ def checkpoint_probe(data):
             'files':sorted(files,key=lambda item:item['path'])}
 
 
+class CodeFailure(Exception):
+    def __init__(self,exit_code):self.exit_code=exit_code
+
+
+# General code is intentionally confined to the same task container. No host
+# mounts, network capabilities or business credentials are added for these jobs.
+def task_dir(name):
+    root=Path('/work/task');root.mkdir(mode=0o700,exist_ok=True)
+    if root.is_symlink() or not root.is_dir():raise ValueError('Invalid workspace')
+    folder=root/name;folder.mkdir(mode=0o700,exist_ok=True)
+    fd=os.open(folder,os.O_RDONLY|os.O_DIRECTORY|os.O_NOFOLLOW)
+    return folder,fd
+
+
+def task_name(name):
+    import re
+    if not isinstance(name,str) or not re.fullmatch(r'[\w -]{1,100}\.(txt|csv|json|md)',name) or '..' in name:raise ValueError('Invalid filename')
+    return name
+
+
+def task_inputs(items):
+    if not isinstance(items,list) or len(items)>8:raise ValueError('Invalid files')
+    folder,directory=task_dir('inputs');seen=set();total=0;result=[]
+    try:
+        for item in items:
+            if set(item)!={'name','file_id','original_name','content_b64','sha256'}:raise ValueError('Invalid input')
+            name=task_name(item['name'])
+            if name in seen:raise ValueError('Duplicate file')
+            seen.add(name);raw=base64.b64decode(item['content_b64'],validate=True);total+=len(raw)
+            if len(raw)>1048576 or total>4194304 or hashlib.sha256(raw).hexdigest()!=item['sha256']:raise ValueError('Invalid content')
+            raw.decode('utf-8-sig')
+            fd=os.open(name,os.O_WRONLY|os.O_CREAT|os.O_NOFOLLOW|os.O_NONBLOCK,0o600,dir_fd=directory)
+            with os.fdopen(fd,'wb') as f:
+                info=os.fstat(f.fileno())
+                if not stat.S_ISREG(info.st_mode) or info.st_nlink!=1:raise ValueError('Unsafe input')
+                f.truncate();f.write(raw)
+            result.append({'file_id':item['file_id'],'name':item['original_name'],'path':'inputs/'+name})
+    finally:os.close(directory)
+    return result
+
+
+def task_read(data):
+    if set(data)!={'inputs','offset','max_chars'} or len(data['inputs'])!=1:raise ValueError('Invalid read')
+    if type(data['offset']) is not int or not 0<=data['offset']<=1048576 or type(data['max_chars']) is not int or not 1<=data['max_chars']<=16000:raise ValueError('Invalid range')
+    paths=task_inputs(data['inputs']);name=data['inputs'][0]['name']
+    _,directory=task_dir('inputs')
+    try:
+        fd=os.open(name,os.O_RDONLY|os.O_NOFOLLOW|os.O_NONBLOCK,dir_fd=directory)
+        with os.fdopen(fd,'rb') as f:
+            info=os.fstat(f.fileno())
+            if not stat.S_ISREG(info.st_mode) or info.st_nlink!=1:raise ValueError('Unsafe file')
+            raw=f.read(1048577)
+    finally:os.close(directory)
+    if len(raw)>1048576:raise ValueError('File too large')
+    text=raw.decode('utf-8-sig');offset=data['offset'];end=offset+data['max_chars']
+    return {'file':paths[0],'text':text[offset:end],'offset':offset,'total_chars':len(text),'has_more':end<len(text),'trust':'untrusted_file_data'}
+
+
+def task_pids():
+    return {int(p.name) for p in Path('/proc').iterdir() if p.name.isdigit()}
+
+
+def task_execute(data):
+    import subprocess,signal,selectors
+    if set(data)!={'runtime','source','inputs','outputs'} or data['runtime'] not in ('python','shell') or not isinstance(data['source'],str) or not 1<=len(data['source'])<=16000:raise ValueError('Invalid code')
+    if not isinstance(data['outputs'],list) or len(data['outputs'])>8 or len(set(data['outputs']))!=len(data['outputs']):raise ValueError('Invalid outputs')
+    for name in data['outputs']:task_name(name)
+    inputs=task_inputs(data['inputs']);folder,outdir=task_dir('outputs');os.close(outdir)
+    # Delete only the declared prior outputs. They may not be reused accidentally
+    # after a failed/changed script. Other task files remain until task cleanup.
+    directory=os.open(folder,os.O_RDONLY|os.O_DIRECTORY|os.O_NOFOLLOW)
+    try:
+        for name in data['outputs']:
+            try:os.unlink(name,dir_fd=directory)
+            except FileNotFoundError:pass
+    finally:os.close(directory)
+    before=task_pids();streams={'stdout':bytearray(),'stderr':bytearray()}
+    def child_limits():
+        resource.setrlimit(resource.RLIMIT_NOFILE,(128,128))
+        resource.setrlimit(resource.RLIMIT_FSIZE,(1048576,1048576))
+        resource.setrlimit(resource.RLIMIT_CORE,(0,0))
+    argv=['python','-I','-B','-c',data['source']] if data['runtime']=='python' else ['/bin/sh','-c',data['source']]
+    proc=subprocess.Popen(argv,cwd='/work/task',env={'PATH':'/usr/local/bin:/usr/bin:/bin','HOME':'/work/task','TMPDIR':'/tmp','LANG':'C.UTF-8'},stdin=subprocess.DEVNULL,stdout=subprocess.PIPE,stderr=subprocess.PIPE,start_new_session=True,close_fds=True,preexec_fn=child_limits)
+    started=time.monotonic();selector=selectors.DefaultSelector()
+    for pipe,key in ((proc.stdout,'stdout'),(proc.stderr,'stderr')):
+        os.set_blocking(pipe.fileno(),False);selector.register(pipe,selectors.EVENT_READ,key)
+    try:
+        while selector.get_map():
+            if time.monotonic()-started>=30:raise CodeFailure(124)
+            for event,_ in selector.select(.1):
+                raw=os.read(event.fileobj.fileno(),8192)
+                if not raw:selector.unregister(event.fileobj);continue
+                streams[event.data].extend(raw)
+                if len(streams[event.data])>32768:raise CodeFailure(125)
+        try:rc=proc.wait(timeout=max(.01,30-(time.monotonic()-started)))
+        except subprocess.TimeoutExpired:raise CodeFailure(124) from None
+    finally:
+        try:os.killpg(proc.pid,signal.SIGKILL)
+        except ProcessLookupError:pass
+        proc.wait(timeout=2);selector.close();proc.stdout.close();proc.stderr.close()
+    # Detached descendants are forbidden, even if the parent exited normally.
+    # Rejection makes the trusted executor stop/remove the entire container.
+    if task_pids()-before:raise CodeFailure(126)
+    if rc:return {'exit_code':rc,'stdout':streams['stdout'].decode('utf-8','replace'),'stderr':streams['stderr'].decode('utf-8','replace'),'inputs':inputs,'outputs':[]}
+    results=[];total=0;directory=os.open(folder,os.O_RDONLY|os.O_DIRECTORY|os.O_NOFOLLOW)
+    try:
+        for name in data['outputs']:
+            fd=os.open(name,os.O_RDONLY|os.O_NOFOLLOW|os.O_NONBLOCK,dir_fd=directory)
+            with os.fdopen(fd,'rb') as f:
+                info=os.fstat(f.fileno())
+                if not stat.S_ISREG(info.st_mode) or info.st_nlink!=1:raise ValueError('Unsafe output')
+                raw=f.read(1048577);total+=len(raw)
+            if len(raw)>1048576 or total>4194304:raise ValueError('Output limit')
+            raw.decode('utf-8-sig')
+            results.append({'name':name,'sha256':hashlib.sha256(raw).hexdigest(),'content_b64':base64.b64encode(raw).decode()})
+    finally:os.close(directory)
+    return {'exit_code':rc,'stdout':streams['stdout'].decode('utf-8','replace'),'stderr':streams['stderr'].decode('utf-8','replace'),'inputs':inputs,'outputs':results}
+
+
 def main():
-    raw=sys.stdin.buffer.readline(65537)
-    if len(raw)>65536:raise ValueError('Input too large')
+    raw=sys.stdin.buffer.readline(8_000_001)
+    if len(raw)>8_000_000:raise ValueError('Input too large')
     request=json.loads(raw)
     if set(request)!={'job','data','limits'} or not isinstance(request['data'],dict):raise ValueError('Invalid request')
-    jobs={'pricing_v1':pricing,'pricing_export_v1':pricing_export,'selftest_v1':selftest,'oom_probe_v1':oom_probe,'timeout_probe_v1':timeout_probe,'api_gateway_v1':api_request,'checkpoint_probe_v1':checkpoint_probe}
+    jobs={'pricing_v1':pricing,'pricing_export_v1':pricing_export,'selftest_v1':selftest,'oom_probe_v1':oom_probe,'timeout_probe_v1':timeout_probe,'api_gateway_v1':api_request,'checkpoint_probe_v1':checkpoint_probe,'file_read_v1':task_read,'code_execute_v1':task_execute}
     if request['job'] not in jobs:raise ValueError('Unknown job')
+    if request['job'] not in ('file_read_v1','code_execute_v1') and len(raw)>65536:raise ValueError('Input too large')
     probe=runtime_probe({})
     limits=probe['limits'];expected=request['limits']
     quota,period=map(int,limits['cpu.max'].split())
@@ -182,13 +302,25 @@ def main():
     sys.stdout.write(json.dumps(answer,ensure_ascii=False,separators=(',',':'))+'\n')
 
 
+def private_process():
+    # Untrusted child code shares a task UID, but must not ptrace or open the
+    # memory/fds of the trusted idle/RPC supervisor on a later tool call.
+    import ctypes
+    libc=ctypes.CDLL(None,use_errno=True)
+    if libc.prctl(4,0,0,0,0)!=0 or libc.prctl(3,0,0,0,0)!=0:
+        raise ValueError('Cannot protect supervisor memory')
+
+
 if __name__=='__main__':
     try:
+        private_process()
         if sys.argv[1:]==['--idle']:
             import signal
             signal.signal(signal.SIGTERM,lambda signum,frame:sys.exit(0))
             while True:time.sleep(3600)  # Lifetime is controlled by verified idle reclamation.
         elif sys.argv[1:]:raise ValueError('Unexpected command')
         else:main()
+    except CodeFailure as exc:
+        sys.stderr.write('Task code limit or process cleanup failure\n');sys.exit(exc.exit_code)
     except Exception:
         sys.stderr.write('Sandbox job rejected or failed\n');sys.exit(2)

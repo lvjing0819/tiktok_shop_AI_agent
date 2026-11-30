@@ -16,10 +16,10 @@ HARD = {
     'STATE_UNKNOWN', 'TASK_SANDBOX_SCOPE', 'STALE_ATTEMPT', 'CANCELLED',
     'GATEWAY_DENIED', 'GATEWAY_EXPIRED', 'GATEWAY_ACCOUNT', 'GATEWAY_AUTH',
     'GATEWAY_SECRET_OUTPUT', 'GATEWAY_BUDGET', 'EGRESS_DENIED', 'GATEWAY_SCOPE', 'GATEWAY_SCHEMA',
-    'PROCESS_LIMIT', 'RESOURCE_MONITOR_UNAVAILABLE', 'CAPACITY_LIMIT', 'RESOURCE_POLICY',
+    'PROCESS_LIMIT', 'RESIDUAL_PROCESSES', 'RESOURCE_MONITOR_UNAVAILABLE', 'CAPACITY_LIMIT', 'RESOURCE_POLICY',
 }
 RETRY = {'TIMEOUT', 'JOB_FAILED', 'INVALID_OUTPUT'}
-CORRECT = {'INPUT_LIMIT', 'OUTPUT_LIMIT', 'INVALID_OUTPUT', 'JOB_FAILED'}
+CORRECT = {'SCRIPT_FAILED','INPUT_LIMIT', 'OUTPUT_LIMIT', 'INVALID_OUTPUT', 'JOB_FAILED'}
 
 
 def safe_text(value, *, sensitive=(), limit=1600, redact_urls=True):
@@ -88,9 +88,9 @@ def observation(value, *, effect='unknown'):
             for k in ('exit_code', 'signal', 'container_exit_code')
         }
         result['diagnostics'].update(
-            exit_code_source='docker_client' if diag.get('exit_code_source')=='docker_client' else None,
+            exit_code_source=diag.get('exit_code_source') if diag.get('exit_code_source') in ('docker_client','task_process') else None,
             oom_killed=diag.get('oom_killed') is True,
-            signal_source=diag.get('signal_source') if diag.get('signal_source') in ('client_exit', 'exit_code_convention') else None,
+            signal_source=diag.get('signal_source') if diag.get('signal_source') in ('client_exit', 'exit_code_convention','child_exit') else None,
             stderr_summary=safe_text(diag.get('stderr_summary', '')),
         )
     elapsed = value.get('elapsed_seconds')
