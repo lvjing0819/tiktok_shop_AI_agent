@@ -81,6 +81,10 @@ def router(scope):
     @r.get('/api/sandbox/status')
     async def sandbox_status(workspace=Depends(scope)):
         return await sandbox.status()
+    @r.get('/api/sandbox/alerts')
+    def resource_alerts(workspace=Depends(scope)):
+        from app.sandbox_resources import ALERT_KIND
+        return sorted(store.list_records(ALERT_KIND,workspace),key=lambda r:r['last_seen'],reverse=True)[:100]
     @r.get('/api/sandbox/idle')
     def idle_environments(workspace=Depends(scope)):
         fields=('id','run_id','source_kind','source_id','session_id','status','idle_since','idle_until','idle_timeout_seconds','checkpoint_ready','requires_attention','attention_reason','runtime_state_required')

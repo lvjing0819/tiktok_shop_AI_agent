@@ -8,7 +8,7 @@ const require=createRequire(import.meta.url);
 require.extensions['.tsx']=(module,filename)=>module._compile(ts.transpileModule(fs.readFileSync(filename,'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022,jsx:ts.JsxEmit.ReactJSX,esModuleInterop:true}}).outputText,filename);
 
 async function render(t,overrides={}) {
- const {toolDefinitions=[],sandboxRecords=[],...runOverrides}=overrides;
+ const {toolDefinitions=[],sandboxRecords=[],resourceAlerts=[],...runOverrides}=overrides;
  const dom=new JSDOM('<!doctype html><html><body><div id="app"></div></body></html>',{url:'http://localhost/?view=operations'});
  dom.window.HTMLDialogElement.prototype.showModal=function(){this.open=true;};
  dom.window.HTMLDialogElement.prototype.close=function(){this.open=false;};
@@ -26,6 +26,7 @@ async function render(t,overrides={}) {
   if(path==='/agent-files/file/events')return [{action:'published'}];
   if(path==='/operations')return [run];
   if(path==='/operations/tools')return {tools:toolDefinitions};
+  if(path==='/sandbox/alerts')return resourceAlerts;
   if(path==='/operations/r1/sandboxes')return sandboxRecords;
   if(path==='/operations/r1')return run;
   if(path.endsWith('/result'))return {summary:'Draft ready',data:{title:'Actual saved title'},evidence:[]};
@@ -101,4 +102,17 @@ test('waiting sandbox shows retention and blocks automatic reclaim when state is
  assert.match(document.body.textContent,/已保留原环境，等待继续/);
  assert.match(document.body.textContent,/暂不自动回收/);
  assert.match(document.body.textContent,/执行环境需要处理/);
+});
+
+test('resource incidents and external metrics are visible in the task center',async t=>{
+ const {document,click}=await render(t,{
+  resourceAlerts:[{id:'incident',active:true,message:'沙箱资源保护已终止环境。'},{id:'old',active:false,message:'已恢复的旧告警'}],
+  toolDefinitions:[{name:'content.draft',execution:'service_with_api_sandbox'}],
+  sandboxRecords:[{id:'box',status:'failed',stopped_confirmed:true,resource_trip:true,resource_stop_confirmed:true,policy:{pids:64},resources:{pids:64,cpu_percent:50,memory_percent:70}}]
+ });
+ assert.match(document.body.textContent,/执行环境告警：沙箱资源保护已终止环境/);
+ assert.ok(!document.body.textContent.includes('已恢复的旧告警'));
+ await click('刷新沙箱记录');
+ assert.match(document.body.textContent,/进程\/线程 64 \/ 64/);
+ assert.match(document.body.textContent,/环境停止已确认/);
 });

@@ -56,6 +56,8 @@ class TaskSandbox:
         if (ctx['workspace'],ctx['run_id'])!=(self.ctx['workspace'],self.ctx['run_id']):
             raise s.SandboxError('TASK_SANDBOX_SCOPE','禁止跨任务或跨工作区复用沙箱')
         if time.monotonic()>=min(self.ctx['deadline_monotonic'],ctx.get('deadline_monotonic',self.ctx['deadline_monotonic'])):raise s.SandboxError('TIMEOUT','任务执行期限已到')
+        from app import sandbox_resources as resources
+        resources.settings();resources.check(self.ctx,self.key)
         await s.current(self.ctx);await s.current(ctx)
 
     async def ensure(self,ctx):
@@ -63,21 +65,27 @@ class TaskSandbox:
         if self.ready:return
         from app import sandbox_idle
         if await sandbox_idle.adopt(self):return
+        from app import sandbox_resources as resources
+        observed=await resources.inventory(ctx,self.key)
+        capacity_error=None
         with store.db(write=True) as conn:
             # Includes old per-call runs: never bypass unconfirmed cleanup.
             for raw, in conn.execute(select(store.records.c.payload).where(store.records.c.kind=='sandbox_run',store.records.c.shop==ctx['workspace'])):
                 prior=json.loads(raw)
                 if prior['run_id']==ctx['run_id'] and not prior.get('stopped_confirmed'):
                     raise s.SandboxError('CLEANUP_UNCONFIRMED','本任务上次沙箱尚未确认回收')
-            store.put(conn,'sandbox_run',{'id':self.key,'run_id':ctx['run_id'],'step_id':'task',
-                'attempt_id':self.ctx['attempt_id'],'task_owner':self.ctx['attempt_id'],
-                'granularity':'task','created_at':time.time(),'updated_at':time.time(),
-                'policy_version':s.POLICY_VERSION,'status':'preparing','job':'task',
-                'container':self.name,'labels':self.labels,'policy':asdict(self.policy),
-                'deadline_at':time.time()+max(0,self.ctx['deadline_monotonic']-time.monotonic())+90,
-                'call_count':0,'plan_hash':self.ctx.get('plan_hash'),'plan_revision':self.ctx.get('plan_revision'),
-                'runtime_state_required':self.runtime_state_required},ctx['workspace'])
-            store.put(conn,sandbox_idle.HEAD,{'id':ctx['run_id'],'sandbox_id':self.key},ctx['workspace'])
+            capacity_error=resources.admission(conn,ctx['workspace'],self.key,observed)
+            if capacity_error is None:
+                store.put(conn,'sandbox_run',{'id':self.key,'run_id':ctx['run_id'],'step_id':'task',
+                    'attempt_id':self.ctx['attempt_id'],'task_owner':self.ctx['attempt_id'],
+                    'granularity':'task','created_at':time.time(),'updated_at':time.time(),
+                    'policy_version':s.POLICY_VERSION,'status':'preparing','job':'task',
+                    'container':self.name,'labels':self.labels,'policy':asdict(self.policy),
+                    'deadline_at':time.time()+max(0,self.ctx['deadline_monotonic']-time.monotonic())+90,
+                    'call_count':0,'plan_hash':self.ctx.get('plan_hash'),'plan_revision':self.ctx.get('plan_revision'),
+                    'runtime_state_required':self.runtime_state_required},ctx['workspace'])
+                store.put(conn,sandbox_idle.HEAD,{'id':ctx['run_id'],'sandbox_id':self.key},ctx['workspace'])
+        if capacity_error:raise capacity_error
         rc,out,_=await s.command(['info','--format','{{json .}}'],limit=131072)
         if rc:raise s.SandboxError('RUNTIME_UNAVAILABLE','Docker未就绪')
         info=json.loads(out)
@@ -128,7 +136,7 @@ class TaskSandbox:
             raise s.SandboxError('POLICY_MISMATCH','任务期间不可扩大或更换沙箱资源策略')
         request=json.dumps({'job':job,'data':data,'limits':asdict(self.policy)},ensure_ascii=False,separators=(',',':'),allow_nan=False).encode()+b'\n'
         if len(request)>s.MAX_INPUT:raise s.SandboxError('INPUT_LIMIT','任务输入过大')
-        self.busy=True;key=self.key+':'+str(uuid4());started=time.monotonic();task=None;safe_upstream=False;diagnostic=None
+        self.busy=True;key=self.key+':'+str(uuid4());started=time.monotonic();task=None;safe_upstream=False;diagnostic=None;watcher=None
         if gateway is not None:gateway.sandbox_id=self.key;gateway.call_id=key
         try:
             await self.ensure(ctx);await self.verify(running=True)
@@ -142,13 +150,15 @@ class TaskSandbox:
             options={'gateway':gateway,'gateway_errors':True,'limit':2_100_000} if gateway else {}
             task=asyncio.create_task(s.command(['exec','--interactive',self.container_id,'python','-I','-B','/opt/shop-sandbox/worker.py'],
                 input=request,timeout=min(policy.timeout,max(.01,self.ctx['deadline_monotonic']-time.monotonic())),**options))
+            from app import sandbox_resources as resources
+            watcher=asyncio.create_task(resources.monitor_call(ctx,self.key,task))
             while not task.done():
                 await asyncio.wait({task},timeout=.25);await self.check(ctx)
             rc,out,stderr=await task
             sensitive=((gateway.token,)+gateway.sensitive) if gateway else ()
             diagnostic=s.diagnostics(rc,stderr,sensitive=sensitive)
             self.remote_started=self.remote_started or bool(gateway is not None and gateway.used)
-            item=await self.verify(running=True);await self.check(ctx)
+            await self.check(ctx);item=await self.verify(running=True)
             diagnostic=s.diagnostics(rc,stderr,state=item.get('State'),sensitive=sensitive)
             if gateway is not None and gateway.error is not None:
                 # Our fixed worker exits with 2 on the gateway-error frame.
@@ -198,7 +208,10 @@ class TaskSandbox:
             try:call_audit(ctx,key,self.key,observation=failure.observation)
             except Exception:pass
             raise failure from None
-        finally:self.busy=False
+        finally:
+            if watcher is not None:
+                watcher.cancel();await asyncio.gather(watcher,return_exceptions=True)
+            self.busy=False
 
     async def close(self):
         if self.closed or self.parked:return

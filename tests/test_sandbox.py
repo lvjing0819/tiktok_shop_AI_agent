@@ -53,6 +53,11 @@ def engine(monkeypatch,tmp_path):
             state['containers'][state['container']['Id']]=state['container'];alias(state['container'])
             return 0,b'container-id',b''
         if args[0]=='ps':return 0,('\n'.join(state['containers'])+'\n').encode(),b''
+        if args[0]=='stats':
+            if state.get('stats_error'):return 1,b'',b'Statistics unavailable'
+            samples=state.get('stats_samples')
+            value=samples.pop(0) if samples else state.get('stats',{'PIDs':'2','CPUPerc':'1.0%','MemPerc':'2.0%'})
+            return 0,json.dumps(value).encode(),b''
         if args[0]=='inspect':
             if state.get('inspect_error'):return 1,b'',b'Cannot connect to daemon'
             container=find(args[1])

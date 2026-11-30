@@ -71,6 +71,11 @@ class Scope:
         if not self.open or time.monotonic() >= self.ctx['deadline_monotonic']:
             raise deny('GATEWAY_EXPIRED', 'API 任务授权已结束或过期')
         if not callable(self.ctx.get('assert_current')): raise deny()
+        from app.task_sandbox import active_task
+        task=active_task.get()
+        if task is not None:
+            from app.sandbox_resources import check
+            check(task.ctx,task.key)
         await sandbox.current(self.ctx)
 
     async def invoke(self, operation, arguments, perform, *, sensitive=()):

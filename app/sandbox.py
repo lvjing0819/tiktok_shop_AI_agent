@@ -175,7 +175,14 @@ def audit(ctx,key,**fields):
         item=store.get(key,'sandbox_run',ctx['workspace'],conn) or {
             'id':key,'run_id':ctx['run_id'],'step_id':ctx.get('step_id'),
             'attempt_id':ctx.get('attempt_id'),'created_at':time.time(),'policy_version':POLICY_VERSION}
-        item.update(fields,updated_at=time.time());store.put(conn,'sandbox_run',item,ctx['workspace'])
+        item.update(fields,updated_at=time.time())
+        if item.get('resource_trip') and 'stopped_confirmed' in fields:
+            item['resource_stop_confirmed']=fields['stopped_confirmed']
+        store.put(conn,'sandbox_run',item,ctx['workspace'])
+        if fields.get('stopped_confirmed'):
+            from app.sandbox_resources import resolve
+            for code in ('PID_PRESSURE','MEMORY_PRESSURE','MONITOR_UNAVAILABLE'):
+                resolve(conn,ctx['workspace'],key,code)
 
 
 async def current(ctx):
@@ -202,16 +209,21 @@ async def _run_single_job(ctx,job,data,*,policy=None,gateway=None):
     key=str(uuid4());name='shop-sbx-'+key;labels=identity(ctx,key);started=time.monotonic();created=False
     if gateway is not None:gateway.sandbox_id=key
     from sqlalchemy import select
+    from app import sandbox_resources as resources
+    observed=await resources.inventory(ctx,key);capacity_error=None
     with store.db(write=True) as conn:
         for raw, in conn.execute(select(store.records.c.payload).where(store.records.c.kind=='sandbox_run',store.records.c.shop==ctx['workspace'])):
             prior=json.loads(raw)
             if prior['run_id']==ctx['run_id'] and not prior.get('stopped_confirmed'):
                 raise SandboxError('CLEANUP_UNCONFIRMED','前一次沙箱尚未确认回收，禁止启动新执行')
-        store.put(conn,'sandbox_run',{'id':key,'run_id':ctx['run_id'],'step_id':ctx.get('step_id'),
-              'attempt_id':ctx.get('attempt_id'),'created_at':time.time(),'updated_at':time.time(),
-              'policy_version':POLICY_VERSION,'status':'preparing','job':job,'container':name,'labels':labels,'policy':asdict(policy),
-              'input_checksum':hashlib.sha256(request).hexdigest(),'deadline_at':time.time()+policy.timeout+90},ctx['workspace'])
-    failure=None;result=None;diagnostic=None
+        capacity_error=resources.admission(conn,ctx['workspace'],key,observed)
+        if capacity_error is None:
+            store.put(conn,'sandbox_run',{'id':key,'run_id':ctx['run_id'],'step_id':ctx.get('step_id'),
+                  'attempt_id':ctx.get('attempt_id'),'created_at':time.time(),'updated_at':time.time(),
+                  'policy_version':POLICY_VERSION,'status':'preparing','job':job,'container':name,'labels':labels,'policy':asdict(policy),
+                  'input_checksum':hashlib.sha256(request).hexdigest(),'deadline_at':time.time()+policy.timeout+90},ctx['workspace'])
+    if capacity_error:raise capacity_error
+    failure=None;result=None;diagnostic=None;watcher=None
     try:
         await current(ctx)
         rc,out,_=await command(['info','--format','{{json .}}'],limit=131072)
@@ -240,18 +252,21 @@ async def _run_single_job(ctx,job,data,*,policy=None,gateway=None):
         if not item:raise SandboxError('CREATE_FAILED','容器创建结果无法确认')
         verify_container(item,labels,image_id,policy,image['Config'].get('Env'))
         await current(ctx)
-        audit(ctx,key,status='running',image_id=image_id,started_at=time.time())
+        audit(ctx,key,status='running',image_id=image_id,container_id=item['Id'],started_at=time.time())
         options={'gateway':gateway,'limit':2_100_000} if gateway is not None else {}
         task=asyncio.create_task(command(['start','--attach','--interactive',name],input=request,timeout=policy.timeout,**options))
+        watcher=asyncio.create_task(resources.monitor_call(ctx,key,task))
         try:
             while not task.done():
                 await asyncio.wait({task},timeout=.25)
-                await current(ctx)
+                resources.check(ctx,key);await current(ctx)
+            resources.check(ctx,key)
             rc,out,stderr=await task
             diagnostic=diagnostics(rc,stderr,sensitive=((gateway.token,)+gateway.sensitive) if gateway else ())
         finally:
             if not task.done():task.cancel()
             await asyncio.gather(task,return_exceptions=True)
+            watcher.cancel();await asyncio.gather(watcher,return_exceptions=True)
         item=await inspect(name);state=(item or {}).get('State',{})
         diagnostic=diagnostics(rc,stderr,state=state,sensitive=((gateway.token,)+gateway.sensitive) if gateway else ())
         if not item or state.get('Running'):raise SandboxError('STATE_UNKNOWN','无法确认沙箱已完成')

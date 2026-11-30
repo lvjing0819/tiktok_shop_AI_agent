@@ -16,6 +16,7 @@ HARD = {
     'STATE_UNKNOWN', 'TASK_SANDBOX_SCOPE', 'STALE_ATTEMPT', 'CANCELLED',
     'GATEWAY_DENIED', 'GATEWAY_EXPIRED', 'GATEWAY_ACCOUNT', 'GATEWAY_AUTH',
     'GATEWAY_SECRET_OUTPUT', 'GATEWAY_BUDGET',
+    'PROCESS_LIMIT', 'RESOURCE_MONITOR_UNAVAILABLE', 'CAPACITY_LIMIT', 'RESOURCE_POLICY',
 }
 RETRY = {'TIMEOUT', 'JOB_FAILED', 'INVALID_OUTPUT'}
 CORRECT = {'INPUT_LIMIT', 'OUTPUT_LIMIT', 'INVALID_OUTPUT', 'JOB_FAILED'}
@@ -95,6 +96,11 @@ def observation(value, *, effect='unknown'):
     elapsed = value.get('elapsed_seconds')
     if isinstance(elapsed, (int, float)) and 0 <= elapsed <= 604800:
         result['elapsed_seconds'] = elapsed
+    resources=value.get('resources')
+    if isinstance(resources,dict):
+        result['resources']={k:v for k,v in resources.items() if k in (
+            'pids','pid_limit','pressure_samples','cpu_percent','memory_percent')
+            and type(v) in (int,float) and 0<=v<=10_000_000}
     return result
 
 

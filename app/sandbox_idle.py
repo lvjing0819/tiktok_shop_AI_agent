@@ -214,9 +214,13 @@ async def adopt(task):
         _,run=source(conn,workspace,item)
         item=lock_record(conn,workspace,item['id'])
         if item.get('stopped_confirmed'):
+            if item.get('resource_trip') and item.get('runtime_state_required'):
+                raise s.SandboxError('CHECKPOINT_UNAVAILABLE','必要运行状态随资源保护终止而丢失，请重新规划或创建新任务',sandbox_id=item['id'],stopped=True)
             if item.get('restore_ready') and (item.get('plan_revision'),item.get('plan_hash'))==(task.ctx.get('plan_revision'),task.ctx.get('plan_hash')):
                 validate_saved(conn,workspace,item,run)
             return False
+        if item.get('resource_trip'):
+            raise s.SandboxError(item.get('resource_error','PROCESS_LIMIT'),'资源保护已触发，禁止接管尚未确认停止的环境',sandbox_id=item['id'])
         if item['status']!='idle':raise s.SandboxError('CLEANUP_UNCONFIRMED','原任务环境正在处理或尚未确认回收，请稍后重试')
         if item.get('source_kind')=='conversation_run' and item.get('session_id')!=task.ctx.get('session_id'):raise s.SandboxError('TASK_SANDBOX_SCOPE','禁止跨会话接管等待环境')
         if item.get('source_kind','operation_run')=='operation_run' and run and run.get('lease_owner')!=task.ctx['attempt_id']:

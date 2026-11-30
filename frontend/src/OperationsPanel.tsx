@@ -30,6 +30,7 @@ export default function OperationsPanel({
     [editor, setEditor] = useState(""),
     [traces, setTraces] = useState<any[] | null>(null),
     [sandboxRuns, setSandboxRuns] = useState<any[] | null>(null),
+    [resourceAlerts, setResourceAlerts] = useState<any[]>([]),
     [tools, setTools] = useState<any[]>([]),
     [deliveries, setDeliveries] = useState<Record<string,any>>({}),
     [fileMetadata, setFileMetadata] = useState<Record<string,any>>({}),
@@ -58,6 +59,7 @@ export default function OperationsPanel({
         if (live) setTools(r.tools);
       })
       .catch(() => {});
+    api("/sandbox/alerts").then(r=>{if(live)setResourceAlerts(r);}).catch(()=>{});
     return () => {
       live = false;
     };
@@ -75,6 +77,7 @@ export default function OperationsPanel({
           const r = await api("/operations/" + active.id);
           if (live) setActive(r);
         }
+        try {const alerts=await api("/sandbox/alerts");if(live)setResourceAlerts(alerts);} catch {}
       } catch (e) {
         if (live) setError(String(e));
       }
@@ -131,6 +134,7 @@ export default function OperationsPanel({
           新建任务
         </button>
       </div>
+      {resourceAlerts.filter(item=>item.active).slice(0,5).map(item=><p className="error" role="alert" key={item.id}>执行环境告警：{item.message}</p>)}
       <div className="task-summary-strip">
         <div>
           <span className="summary-dot blue" />
@@ -574,6 +578,8 @@ export default function OperationsPanel({
               {item.status === 'idle' && <p>已保留原环境，等待继续。{item.idle_until ? `空闲期限：${new Date(item.idle_until * 1000).toLocaleString()}` : '当前未设置自动回收期限。'}</p>}
               {item.requires_attention && <p className="error">暂不自动回收：状态尚不能安全恢复，或回收尚未确认。请检查记录，处理后继续或取消任务。</p>}
               {item.error_code && <p>原因：{item.error_code}</p>}
+              {item.resources && <p>资源采样：进程/线程 {item.resources.pids} / {item.policy?.pids ?? "—"} · CPU {item.resources.cpu_percent}% · 内存 {item.resources.memory_percent}%</p>}
+              {item.resource_trip && <p className="error">资源保护已触发，已停止继续执行。{item.resource_stop_confirmed ? "环境停止已确认。" : "环境停止尚未确认，请检查运行环境。"}</p>}
               <details><summary>查看执行元信息</summary><pre>{JSON.stringify(item,null,2)}</pre></details>
             </div>) : <p>尚无沙箱执行记录。</p>)}
           </details>}

@@ -73,6 +73,10 @@ def main():
         import asyncio
         from app import sandbox
         while True:
+            try:
+                from app import sandbox_resources
+                asyncio.run(sandbox_resources.watch_all())
+            except Exception:logger.warning('沙箱资源监控暂未完成')
             try:asyncio.run(sandbox.recover_expired())
             except Exception:logger.warning('沙箱回收核对暂未完成')
             time.sleep(10)
