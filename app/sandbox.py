@@ -12,6 +12,7 @@ from uuid import uuid4
 from pathlib import Path
 from app import store
 from app.tool_registry import ExecutionError
+from app.sandbox_failure import safe_text, diagnostics
 
 PROJECT='tiktok-shop-agent-sandbox-v1-'+hashlib.sha256(str(Path(__file__).resolve().parents[1]).encode()).hexdigest()[:12]
 IMAGE_VERSION='v5'
@@ -31,13 +32,15 @@ class Policy:
 
 
 class SandboxError(ExecutionError):
-    def __init__(self,code,message,*,stopped=False,sandbox_id=None,elapsed=0):
+    def __init__(self,code,message,*,stopped=False,sandbox_id=None,elapsed=0,diagnostic=None):
+        message=safe_text(message,limit=500)
         super().__init__(message)
         self.observation={'type':'sandbox_failure','code':code,'message':message,
                           'sandbox_id':sandbox_id,'elapsed_seconds':round(elapsed,3),
                           'stopped_confirmed':stopped,'external_effect':'none',
                           'allowed_actions':['ask','stop'],
                           'automatic_retry':False}
+        if diagnostic:self.observation['diagnostics']=diagnostic
 
 
 def docker():
@@ -92,6 +95,12 @@ async def command(args,*,input=None,timeout=15,limit=MAX_OUTPUT,gateway=None,gat
             values=await asyncio.gather(*tasks,proc.wait())
             stdout,stderr=values[:2]
         return proc.returncode,stdout,stderr
+    except (SandboxError,TimeoutError) as exc:
+        stderr=tasks[1].result() if tasks[1].done() and not tasks[1].cancelled() and tasks[1].exception() is None else b''
+        exc.sandbox_diagnostics=diagnostics(proc.returncode,stderr,
+            sensitive=((gateway.token,)+gateway.sensitive) if gateway else ())
+        if isinstance(exc,SandboxError):exc.observation['diagnostics']=exc.sandbox_diagnostics
+        raise
     finally:
         for task in tasks:
             if not task.done():task.cancel()
@@ -202,7 +211,7 @@ async def _run_single_job(ctx,job,data,*,policy=None,gateway=None):
               'attempt_id':ctx.get('attempt_id'),'created_at':time.time(),'updated_at':time.time(),
               'policy_version':POLICY_VERSION,'status':'preparing','job':job,'container':name,'labels':labels,'policy':asdict(policy),
               'input_checksum':hashlib.sha256(request).hexdigest(),'deadline_at':time.time()+policy.timeout+90},ctx['workspace'])
-    failure=None;result=None
+    failure=None;result=None;diagnostic=None
     try:
         await current(ctx)
         rc,out,_=await command(['info','--format','{{json .}}'],limit=131072)
@@ -238,11 +247,13 @@ async def _run_single_job(ctx,job,data,*,policy=None,gateway=None):
             while not task.done():
                 await asyncio.wait({task},timeout=.25)
                 await current(ctx)
-            rc,out,_=await task
+            rc,out,stderr=await task
+            diagnostic=diagnostics(rc,stderr,sensitive=((gateway.token,)+gateway.sensitive) if gateway else ())
         finally:
             if not task.done():task.cancel()
             await asyncio.gather(task,return_exceptions=True)
         item=await inspect(name);state=(item or {}).get('State',{})
+        diagnostic=diagnostics(rc,stderr,state=state,sensitive=((gateway.token,)+gateway.sensitive) if gateway else ())
         if not item or state.get('Running'):raise SandboxError('STATE_UNKNOWN','无法确认沙箱已完成')
         audit(ctx,key,exit_code=state.get('ExitCode'),oom_killed=bool(state.get('OOMKilled')))
         if state.get('OOMKilled'):raise SandboxError('MEMORY_LIMIT','沙箱超过内存限制')
@@ -257,7 +268,8 @@ async def _run_single_job(ctx,job,data,*,policy=None,gateway=None):
         usage=result['usage']
         if not isinstance(usage,dict) or set(usage)!={'cpu_seconds','peak_rss_kib'} or any(type(v) not in (int,float) or not math.isfinite(v) or v<0 for v in usage.values()):raise SandboxError('INVALID_OUTPUT','资源统计无效')
         audit(ctx,key,status='validating',output_checksum=hashlib.sha256(out).hexdigest(),worker_reported_usage=usage)
-    except TimeoutError:failure=SandboxError('TIMEOUT','沙箱执行超时')
+    except TimeoutError as exc:
+        failure=SandboxError('TIMEOUT','沙箱执行超时',diagnostic=getattr(exc,'sandbox_diagnostics',None))
     except asyncio.CancelledError:
         failure=SandboxError('TIMEOUT' if time.monotonic()>=ctx.get('deadline_monotonic',float('inf')) else 'CANCELLED','沙箱执行已停止')
     except SandboxError as exc:failure=exc
@@ -273,6 +285,7 @@ async def _run_single_job(ctx,job,data,*,policy=None,gateway=None):
               error_code=failure.observation['code'] if failure else None,elapsed_seconds=round(time.monotonic()-started,3),finished_at=time.time())
         if failure:
             failure.observation.update(stopped_confirmed=stopped,sandbox_id=key,elapsed_seconds=round(time.monotonic()-started,3))
+            if diagnostic:failure.observation['diagnostics']=diagnostic
             if gateway is not None:failure.observation['external_effect']='read_only_requests_possible' if gateway.used else 'none'
             if not stopped:failure.observation['allowed_actions']=['ask','stop']
     if failure:

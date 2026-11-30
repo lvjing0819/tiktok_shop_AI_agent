@@ -140,6 +140,20 @@ def send(session_id, shop, text):
 
 
 async def route(session_id, shop, text, messages, session):
+    from app.sandbox import SandboxError
+    from app.sandbox_failure import handle
+    try:
+        return await _route(session_id, shop, text, messages, session)
+    except SandboxError as exc:
+        result=await handle(exc.observation,goal=text,effect='read')
+        run={'id':str(uuid4()),'session_id':session_id,'question':text,
+             'route':'sandbox_failure','status':'needs_input' if result['status']=='waiting_input' else 'blocked',
+             'data_verified':False,'read_only':True,'created_at':time.time(),
+             'evidence':[],'answer':result['summary'],**result['data']}
+        return {'answer':result['summary'],'run':run,'query_context':dict(session.get('query_context') or {})}
+
+
+async def _route(session_id, shop, text, messages, session):
     async with asyncio.timeout(210):
         from app.task_sandbox import task_scope
         deadline=time.monotonic()+210

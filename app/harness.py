@@ -427,17 +427,8 @@ async def run_role(scope, step, args):
     from app.sandbox import SandboxError
     try:result=await gateway(scope,step,args)
     except SandboxError as exc:
-        observation=exc.observation
-        decision={'action':'ask','summary':str(exc)}
-        if observation['code']=='TIMEOUT' and observation['stopped_confirmed']:
-            functions=[{'type':'function','function':{'name':'handle_sandbox_failure','description':'根据超时事实提出后续动作；不改变任务范围或自行重发外部请求。','parameters':{'type':'object','properties':{'action':{'type':'string','enum':['ask','stop']},'summary':{'type':'string','maxLength':1000}},'required':['action','summary'],'additionalProperties':False}}}]
-            try:
-                response=await asyncio.to_thread(model.message,[{'role':'system','content':'沙箱已超时并停止。首版不自动重试，也不改变输入范围或资源上限。依据observation选择ask请求确认或stop结束本轮，只调用handle_sandbox_failure。'}, {'role':'user','content':json.dumps({'goal':step.goal,'observation':observation},ensure_ascii=False)}],functions)
-                calls=response['tool_calls'];assert len(calls)==1 and calls[0]['function']['name']=='handle_sandbox_failure'
-                choice=json.loads(calls[0]['function']['arguments']);Draft202012Validator(functions[0]['function']['parameters']).validate(choice);decision=choice
-            except Exception:pass  # A model failure cannot lose the execution observation.
-        return {'status':'blocked' if observation['code'] in ('RUNTIME_UNAVAILABLE','IMAGE_UNAVAILABLE','CLEANUP_UNCONFIRMED','POLICY_MISMATCH','CREATE_FAILED','RUNTIME_PROTOCOL','RUNTIME_ERROR','FILE_KEY_UNAVAILABLE','FILE_STORAGE_FAILED','CHECKPOINT_UNAVAILABLE') or decision['action']=='stop' else 'waiting_input',
-                'data':{'sandbox_observation':observation,'agent_decision':decision},'summary':decision['summary'],'data_verified':False,'evidence':[]}
+        from app.sandbox_failure import handle
+        return await handle(exc.observation,goal=step.goal,effect=registry().get(step.tool,step.agent).effect)
     if result['status']!='completed':return result
     if step.agent == 'ads' or step.tool == 'social.analyze':
         return result  # Existing specialist already has its own six-call loop.
@@ -563,12 +554,21 @@ def process_one():
         except ExecutionError as exc:cleanup_error=exc
         except Exception:cleanup_error=ExecutionError('无法确认或记录任务沙箱回收结果，请核对运行环境')
         finally:active_task.reset(task_token)
+        cleanup_feedback=None
+        from app.sandbox import SandboxError
+        if isinstance(cleanup_error,SandboxError):
+            from app.sandbox_failure import handle
+            feedback_token=execution_context.observer.set(Scope(key,workspace,owner))
+            try:
+                cleanup_feedback=asyncio.run(handle(cleanup_error.observation,goal=r['question'],effect='unknown'))
+            finally:execution_context.observer.reset(feedback_token)
         stop.set();t.join(timeout=1)
         with store.db(write=True) as conn:
             r=get(key,workspace,conn)
             if r.get('lease_owner')==owner:
                 if cleanup_error is not None:
                     r['sandbox_attention']=str(cleanup_error);timeline(r,'sandbox_cleanup_failed',error=str(cleanup_error))
+                    if cleanup_feedback:r['sandbox_failure']=cleanup_feedback['data']
                 else:r.pop('sandbox_attention',None)
                 r.update(lease_owner=None,lease_until=0,updated_at=time.time())
                 agent_state.save(conn,r,workspace)

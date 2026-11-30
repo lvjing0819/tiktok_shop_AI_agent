@@ -108,7 +108,8 @@ def test_audit_write_failure_still_destroys_container(engine,monkeypatch):
             with g.execution(ctx(),'social.analyze',{}) as scope:
                 await api(scope)
                 monkeypatch.setattr(task_sandbox,'call_audit',lambda *a,**k:(_ for _ in ()).throw(RuntimeError('audit unavailable')))
-                with pytest.raises(RuntimeError):await api(scope)
+                with pytest.raises(s.SandboxError) as failure:await api(scope)
+                assert failure.value.observation['code']=='TOOL_FAILED'
                 assert engine[0]['container'] is None
     run(task())
 

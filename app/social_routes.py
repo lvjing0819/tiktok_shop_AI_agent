@@ -1,4 +1,6 @@
 from app import report_retention
+from app.sandbox import SandboxError
+from app.sandbox_failure import handle as handle_sandbox_failure
 import asyncio
 import time
 from uuid import uuid4
@@ -159,6 +161,9 @@ def router(scope):
         try:
             async with asyncio.timeout(240):
                 return await social_agent.query(shop, body.question)
+        except SandboxError as exc:
+            result=await handle_sandbox_failure(exc.observation,goal=body.question,effect='read')
+            raise HTTPException(503,detail=result) from None
         except (social.SocialError, model.ModelError) as exc:
             raise HTTPException(502, str(exc))
         except TimeoutError:

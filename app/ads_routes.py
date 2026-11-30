@@ -1,4 +1,6 @@
 from app import report_retention
+from app.sandbox import SandboxError
+from app.sandbox_failure import handle as handle_sandbox_failure
 import asyncio
 import hashlib
 import logging
@@ -89,6 +91,9 @@ def router(scope):
         try:
             async with asyncio.timeout(240):
                 return await ads_analysis.analyze(shop, body.advertiser_id, body.question, body.start_date.isoformat(), body.end_date.isoformat())
+        except SandboxError as exc:
+            result=await handle_sandbox_failure(exc.observation,goal=body.question,effect='read')
+            raise HTTPException(503,detail=result) from None
         except (ads_mcp.AdsError, model.ModelError) as exc:
             raise HTTPException(502, str(exc))
         except TimeoutError:

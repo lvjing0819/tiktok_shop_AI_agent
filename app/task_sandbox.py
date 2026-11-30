@@ -113,8 +113,9 @@ class TaskSandbox:
         s.verify_container(item,self.labels,self.image['Id'],self.policy,self.image['Config'].get('Env'),task_mode=True)
         if self.container_id and item['Id']!=self.container_id:raise s.SandboxError('POLICY_MISMATCH','任务容器身份发生变化')
         self.container_id=item['Id']
-        if running and not item.get('State',{}).get('Running'):raise s.SandboxError('STATE_UNKNOWN','任务沙箱已停止')
-        if item.get('State',{}).get('OOMKilled'):raise s.SandboxError('MEMORY_LIMIT','任务沙箱超过内存限制')
+        state=item.get('State',{})
+        if state.get('OOMKilled'):raise s.SandboxError('MEMORY_LIMIT','任务沙箱超过内存限制',diagnostic=s.diagnostics(state=state))
+        if running and not state.get('Running'):raise s.SandboxError('STATE_UNKNOWN','任务沙箱已停止',diagnostic=s.diagnostics(state=state))
         return item
 
     async def run(self,ctx,job,data,*,policy=None,gateway=None):
@@ -127,7 +128,7 @@ class TaskSandbox:
             raise s.SandboxError('POLICY_MISMATCH','任务期间不可扩大或更换沙箱资源策略')
         request=json.dumps({'job':job,'data':data,'limits':asdict(self.policy)},ensure_ascii=False,separators=(',',':'),allow_nan=False).encode()+b'\n'
         if len(request)>s.MAX_INPUT:raise s.SandboxError('INPUT_LIMIT','任务输入过大')
-        self.busy=True;key=self.key+':'+str(uuid4());started=time.monotonic();task=None;safe_upstream=False
+        self.busy=True;key=self.key+':'+str(uuid4());started=time.monotonic();task=None;safe_upstream=False;diagnostic=None
         if gateway is not None:gateway.sandbox_id=self.key;gateway.call_id=key
         try:
             await self.ensure(ctx);await self.verify(running=True)
@@ -143,9 +144,12 @@ class TaskSandbox:
                 input=request,timeout=min(policy.timeout,max(.01,self.ctx['deadline_monotonic']-time.monotonic())),**options))
             while not task.done():
                 await asyncio.wait({task},timeout=.25);await self.check(ctx)
-            rc,out,_=await task
+            rc,out,stderr=await task
+            sensitive=((gateway.token,)+gateway.sensitive) if gateway else ()
+            diagnostic=s.diagnostics(rc,stderr,sensitive=sensitive)
             self.remote_started=self.remote_started or bool(gateway is not None and gateway.used)
-            await self.verify(running=True);await self.check(ctx)
+            item=await self.verify(running=True);await self.check(ctx)
+            diagnostic=s.diagnostics(rc,stderr,state=item.get('State'),sensitive=sensitive)
             if gateway is not None and gateway.error is not None:
                 # Our fixed worker exits with 2 on the gateway-error frame.
                 # Other codes may mean a broken exec channel, not safe recovery.
@@ -156,7 +160,8 @@ class TaskSandbox:
                     raise gateway.error
                 raise s.SandboxError('STATE_UNKNOWN','无法确认失败的API执行进程已正常结束')
             if rc:raise s.SandboxError('JOB_FAILED','任务中的工具执行失败')
-            result=json.loads(out)
+            try:result=json.loads(out)
+            except (ValueError,TypeError):raise s.SandboxError('INVALID_OUTPUT','工具输出不是有效JSON') from None
             if set(result) not in ({'protocol','job','data','usage'},{'protocol','job','data','usage','files'}) or type(result['protocol']) is not int or result['protocol']!=1 or result['job']!=job or not isinstance(result['data'],dict) or 'file_refs' in result['data']:
                 raise s.SandboxError('INVALID_OUTPUT','工具输出不符合数据契约')
             usage=result['usage']
@@ -171,21 +176,28 @@ class TaskSandbox:
             self.remote_started=self.remote_started or bool(gateway is not None and gateway.used)
             if task is not None and not task.done():
                 task.cancel();await asyncio.gather(task,return_exceptions=True)
-            code=exc.observation['code'] if isinstance(exc,s.SandboxError) else ('TIMEOUT' if isinstance(exc,TimeoutError) else 'CANCELLED' if isinstance(exc,asyncio.CancelledError) else 'TOOL_FAILED')
+            code=exc.observation['code'] if isinstance(exc,s.SandboxError) else ('TIMEOUT' if isinstance(exc,TimeoutError) else 'CANCELLED' if isinstance(exc,asyncio.CancelledError) else 'STALE_ATTEMPT' if isinstance(exc,ExecutionError) else 'TOOL_FAILED')
+            diagnostic=diagnostic or getattr(exc,'sandbox_diagnostics',None)
+            failure=exc if isinstance(exc,s.SandboxError) else s.SandboxError(code,'任务沙箱执行已停止',elapsed=time.monotonic()-started)
+            if diagnostic:
+                prior=failure.observation.get('diagnostics',{})
+                failure.observation['diagnostics']={**diagnostic,**{k:v for k,v in prior.items() if v not in (None,'',False)}}
             try:call_audit(ctx,key,self.key,status='failed',error_code=code,elapsed_seconds=round(time.monotonic()-started,3))
-            finally:
-                if not safe_upstream:
-                    self.failed=True;self.error_code=code
-                    await self.close()
-            if isinstance(exc,(TimeoutError,asyncio.CancelledError)):
-                failure=s.SandboxError(code,'任务沙箱执行已停止',stopped=self.closed,sandbox_id=self.key,elapsed=time.monotonic()-started)
-                if gateway is not None and gateway.used:failure.observation['external_effect']='read_only_requests_possible'
-                raise failure from None
-            if isinstance(exc,s.SandboxError):
-                existing=exc.observation.get('sandbox_id')
-                exc.observation.update(sandbox_id=existing or self.key,stopped_confirmed=self.closed if not existing or existing==self.key else False)
-                if gateway is not None and gateway.used:exc.observation['external_effect']='read_only_requests_possible'
-            raise
+            except Exception:pass  # Audit failure still stops execution, never permits a fallback.
+            if not safe_upstream:
+                self.failed=True;self.error_code=code
+                try:await self.close()
+                except s.SandboxError as cleanup:
+                    cleanup.observation['cause_code']=code
+                    if failure.observation.get('diagnostics'):cleanup.observation['diagnostics']=failure.observation['diagnostics']
+                    failure=cleanup
+            if safe_upstream:raise
+            existing=failure.observation.get('sandbox_id')
+            failure.observation.update(sandbox_id=existing or self.key,stopped_confirmed=self.closed if not existing or existing==self.key else False)
+            if gateway is not None and gateway.used:failure.observation['external_effect']='read_only_requests_possible'
+            try:call_audit(ctx,key,self.key,observation=failure.observation)
+            except Exception:pass
+            raise failure from None
         finally:self.busy=False
 
     async def close(self):
