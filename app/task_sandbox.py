@@ -17,6 +17,7 @@ import time
 from uuid import uuid4
 from sqlalchemy import select
 from app import sandbox as s, store
+from app.audit_ledger import AuditError
 from app.tool_registry import ExecutionError
 
 active_task=ContextVar('task_sandbox',default=None)
@@ -165,7 +166,11 @@ class TaskSandbox:
             from app import sandbox_resources as resources
             watcher=asyncio.create_task(resources.monitor_call(ctx,self.key,task))
             while not task.done():
-                await asyncio.wait({task},timeout=.25);await self.check(ctx)
+                await asyncio.wait({task},timeout=.25)
+                if watcher.done() and not watcher.cancelled() and watcher.exception() is not None:
+                    failure=watcher.exception()
+                    raise s.SandboxError('AUDIT_INTEGRITY' if isinstance(failure,AuditError) else 'RESOURCE_MONITOR_UNAVAILABLE','任务监控或审计不可用，执行已停止')
+                await self.check(ctx)
             rc,out,stderr=await task
             sensitive=((gateway.token,)+gateway.sensitive) if gateway else ()
             diagnostic=s.diagnostics(rc,stderr,sensitive=sensitive)
@@ -200,7 +205,7 @@ class TaskSandbox:
             self.remote_started=self.remote_started or bool(gateway is not None and gateway.used)
             if task is not None and not task.done():
                 task.cancel();await asyncio.gather(task,return_exceptions=True)
-            code=exc.observation['code'] if isinstance(exc,s.SandboxError) else ('TIMEOUT' if isinstance(exc,TimeoutError) else 'CANCELLED' if isinstance(exc,asyncio.CancelledError) else 'STALE_ATTEMPT' if isinstance(exc,ExecutionError) else 'TOOL_FAILED')
+            code=exc.observation['code'] if isinstance(exc,s.SandboxError) else ('AUDIT_INTEGRITY' if isinstance(exc,AuditError) else 'TIMEOUT' if isinstance(exc,TimeoutError) else 'CANCELLED' if isinstance(exc,asyncio.CancelledError) else 'STALE_ATTEMPT' if isinstance(exc,ExecutionError) else 'TOOL_FAILED')
             diagnostic=diagnostic or getattr(exc,'sandbox_diagnostics',None)
             failure=exc if isinstance(exc,s.SandboxError) else s.SandboxError(code,'任务沙箱执行已停止',elapsed=time.monotonic()-started)
             if diagnostic:
@@ -233,14 +238,19 @@ class TaskSandbox:
         if self.created:
             try:stopped=await asyncio.shield(s.stop_remove(self.container_id or self.name,self.labels))
             except Exception:stopped=False
+        if stopped:self.closed=True  # Physical cleanup is independent of audit availability.
         # Do not invent a sandbox_run when the task never needed a container.
         with store.db() as conn:record=store.get(self.key,'sandbox_run',self.ctx['workspace'],conn)
-        if record:
-            s.audit(self.ctx,self.key,status='failed' if self.failed or not stopped else 'completed',
+        try:
+            if record:s.audit(self.ctx,self.key,status='failed' if self.failed or not stopped else 'completed',
                 stopped_confirmed=stopped,finished_at=time.time(),call_count=self.calls,
                 elapsed_seconds=round(time.time()-record['created_at'],3),
                 external_effect='read_only_requests_possible' if self.remote_started else 'none',
                 **({'error_code':'CLEANUP_UNCONFIRMED'} if not stopped else {'error_code':self.error_code} if self.error_code else {}))
+        except AuditError as exc:
+            failure=s.SandboxError('AUDIT_INTEGRITY','沙箱已尝试回收，但审计历史保护未通过，请先处理审计异常',stopped=stopped,sandbox_id=self.key)
+            failure.observation['audit_error']={'code':exc.code,'database_committed':exc.committed}
+            raise failure from None
         if not stopped:
             failure=s.SandboxError('CLEANUP_UNCONFIRMED','任务沙箱回收未确认，禁止继续执行',sandbox_id=self.key)
             if self.remote_started:failure.observation['external_effect']='read_only_requests_possible'

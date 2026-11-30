@@ -28,6 +28,11 @@ def database_url():
 def engine_for(url):
     engine = create_engine(url, connect_args={'check_same_thread': False, 'timeout': 30} if url.startswith('sqlite') else {}, pool_pre_ping=True)
     metadata.create_all(engine)
+    from app import audit_ledger
+    try:audit_ledger.install(engine)
+    except audit_ledger.AuditError:
+        import logging
+        logging.getLogger(__name__).error('审计历史保护未就绪；受审计操作将拒绝执行')
     return engine
 
 
@@ -38,21 +43,30 @@ def db(write=False):
             conn.exec_driver_sql('BEGIN IMMEDIATE')
         else:
             conn.begin()
+        conn.info.pop('audit_heads',None)
         try:
             yield conn
             conn.commit()
-        except Exception:
-            conn.rollback()
+        except BaseException:
+            conn.rollback();conn.info.pop('audit_heads',None)
             raise
+        else:
+            heads=conn.info.pop('audit_heads',None)
+            if heads:
+                from app.audit_ledger import flush
+                flush(heads)  # Commit succeeded; checkpoint failure must say so. No blind retry.
 
 
 def put(conn, kind, item, shop='default'):
     key = and_(records.c.kind == kind, records.c.id == item['id'], records.c.shop == shop)
     data = json.dumps(item, ensure_ascii=False)
-    if conn.execute(select(records.c.id).where(key)).first():
+    old=conn.execute(select(records.c.payload).where(key)).first()
+    if old:
         conn.execute(update(records).where(key).values(payload=data))
     else:
         conn.execute(records.insert().values(kind=kind, id=item['id'], shop=shop, payload=data))
+    from app import audit_ledger
+    audit_ledger.observe(conn,shop,kind,item,json.loads(old[0]) if old else None)
     return item
 
 
@@ -78,9 +92,14 @@ def all_tasks(shop='default'):
     return list_records('task', shop)
 
 
-def remove(item_id, kind, shop):
-    with db() as conn:
-        conn.execute(delete(records).where(records.c.kind == kind, records.c.id == item_id, records.c.shop == shop))
+def remove(item_id, kind, shop, conn=None):
+    if conn is None:
+        with db(write=True) as opened:return remove(item_id,kind,shop,opened)
+    old=get(item_id,kind,shop,conn)
+    if old:
+        from app import audit_ledger
+        audit_ledger.observe(conn,shop,kind,old,old,action='projection_deleted')
+    conn.execute(delete(records).where(records.c.kind == kind, records.c.id == item_id, records.c.shop == shop))
 
 
 def enqueue(task, resume=None, conn=None):

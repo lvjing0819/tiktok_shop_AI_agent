@@ -74,7 +74,7 @@ def registry():
 
 
 def redact(value):
-    hidden = {v for k,v in os.environ.items() if len(v) >= 9 and any(w in k.upper() for w in ('SECRET', 'TOKEN', 'API_KEY', 'APP_KEY', 'PASSWORD'))}
+    hidden = {v for k,v in os.environ.items() if len(v) >= 9 and any(w in k.upper() for w in ('SECRET', 'TOKEN', 'API_KEY', 'APP_KEY', 'PASSWORD', 'HMAC_KEY', 'SIGNING_KEY'))}
     def clean(v):
         if isinstance(v, dict):
             return {str(k): '[redacted]' if any(s in str(k).lower() for s in ('access_token', 'refresh_token', 'app_secret', 'shop_cipher', 'authorization', 'api_key')) else clean(x) for k,x in v.items()}
@@ -109,7 +109,7 @@ def lock(conn, key, workspace, owner=None):
 
 
 def timeline(run, kind, **fields):
-    run['events'] = (run.get('events', []) + [redact({'id': str(uuid4()), 'at': time.time(), 'run_status':run['status'], 'kind': kind, **fields})])[-200:]
+    run['events'] = (run.get('events', []) + [redact({'id': str(uuid4()), 'at': time.time(), 'run_status':run['status'], 'plan_hash':run.get('plan_hash'), 'kind': kind, **fields})])[-200:]
 
 
 def validate_plan(plan):
@@ -228,7 +228,7 @@ def approve(workspace, key, revision, approved, state_version=None):
         r['status'] = 'queued' if approved else 'rejected'
         for s in r['steps'].values():
             if s['status'] == 'waiting_approval':agent_state.step_change(s,status='pending')
-        timeline(r, 'approved' if approved else 'rejected', revision=revision)
+        timeline(r, 'approved' if approved else 'rejected', revision=revision,binding_hashes=previous_writes)
         agent_state.save(conn,r,workspace)
         return r
 

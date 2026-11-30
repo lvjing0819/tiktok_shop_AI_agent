@@ -27,7 +27,7 @@ def validate_content(raw):
     if not isinstance(raw,bytes) or len(raw)>MAX_FILE:raise ExecutionError('单文件不能超过1MiB')
     try:text=raw.decode('utf-8-sig')
     except UnicodeError:raise ExecutionError('当前仅支持UTF-8文本文件，不支持压缩包、PDF或Excel文件') from None
-    known=[v for k,v in os.environ.items() if len(v)>=8 and re.search(r'SECRET|TOKEN|API_KEY|PASSWORD|ARTIFACT_KEY',k,re.I)]
+    known=[v for k,v in os.environ.items() if len(v)>=8 and re.search(r'SECRET|TOKEN|API_KEY|PASSWORD|ARTIFACT_KEY|HMAC_KEY|SIGNING_KEY|ENCRYPTION_KEY',k,re.I)]
     if '\0' in text or any(v in text for v in known) or re.search(r'-----BEGIN .*PRIVATE KEY|\bBearer\s+\S+|<\s*(script|html|iframe)\b|(?:access_token|refresh_token|api_key|app_secret)\s*["\x27]?\s*[:=]',text,re.I):
         raise ExecutionError('文件包含凭据、二进制或活动内容，已拒绝接收；该检查不等于完整内容安全扫描')
     return raw
@@ -70,8 +70,10 @@ def save(workspace,name,raw,allow_model,*,ctx=None,conn=None):
         if conn is None:
             with store.db(write=True) as opened:record(opened,'uploaded')
         else:record(conn,'published')
-    except BaseException:
-        storage._unlink(workspace,key);raise
+    except BaseException as exc:
+        from app.audit_ledger import AuditError
+        if not (isinstance(exc,AuditError) and exc.committed):storage._unlink(workspace,key)
+        raise
     return metadata(item)
 
 
@@ -153,7 +155,9 @@ def publish(ctx,bundle,expected):
             ctx['assert_current'](conn)
             for name,raw in checked:saved.append(save(ctx['workspace'],name,raw,True,ctx=ctx,conn=conn))
         return saved
-    except BaseException:
+    except BaseException as exc:
+        from app.audit_ledger import AuditError
+        if isinstance(exc,AuditError) and exc.committed:raise
         for i in saved:storage._unlink(ctx['workspace'],i['id'])
         raise
 
@@ -165,6 +169,6 @@ def delete(workspace,key):
         if item['run_id']:
             run=store.get(item['run_id'],'operation_run',workspace,conn)
             if run and run['status'] not in ('completed','cancelled','failed'):raise ExecutionError('未结束任务引用的文件不能删除')
-        storage._unlink(workspace,key)
         item['state']='deleted';store.put(conn,KIND,item,workspace);event(conn,workspace,item,'deleted')
+    storage._unlink(workspace,key)
     return {'deleted':True}

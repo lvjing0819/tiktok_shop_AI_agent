@@ -8,7 +8,7 @@ const require=createRequire(import.meta.url);
 require.extensions['.tsx']=(module,filename)=>module._compile(ts.transpileModule(fs.readFileSync(filename,'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022,jsx:ts.JsxEmit.ReactJSX,esModuleInterop:true}}).outputText,filename);
 
 async function render(t,overrides={}) {
- const {toolDefinitions=[],sandboxRecords=[],resourceAlerts=[],taskFiles=[],...runOverrides}=overrides;
+ const {toolDefinitions=[],sandboxRecords=[],resourceAlerts=[],taskFiles=[],auditFailure=false,...runOverrides}=overrides;
  const dom=new JSDOM('<!doctype html><html><body><div id="app"></div></body></html>',{url:'http://localhost/?view=operations'});
  dom.window.HTMLDialogElement.prototype.showModal=function(){this.open=true;};
  dom.window.HTMLDialogElement.prototype.close=function(){this.open=false;};
@@ -26,6 +26,8 @@ async function render(t,overrides={}) {
   if(path==='/agent-files/file/events')return [{action:'published'}];
   if(path==='/operations')return [run];
   if(path==='/operations/tools')return {tools:toolDefinitions};
+  if(path==='/audit/verify')return auditFailure?{valid:false,fully_checkpointed:false,code:'AUDIT_EVENT_MISMATCH',first_bad_seq:2}:{valid:true,fully_checkpointed:true,seq:3,checkpoint:{seq:3,tip:'hash'}};
+  if(path.startsWith('/audit/events?'))return {events:[{event_id:'audit-one',seq:1,source_kind:'sandbox_call',payload:{action:'created',summary:{status:'running'}}}],next_after:1};
   if(path==='/sandbox/alerts')return resourceAlerts;
   if(path==='/operations/r1/files')return taskFiles;
   if(path.startsWith('/task-files/') && !path.endsWith('/download'))return {deleted:true};
@@ -159,4 +161,23 @@ test('a changed plan clears displayed code consent and requires another owner gr
  const grant=[...document.querySelectorAll('button')].find(b=>b.textContent.includes('授权本计划的通用代码执行'));
  assert.ok(grant.disabled);
  assert.equal(document.querySelector('.approval-panel input[type=checkbox]').checked,false);
+});
+
+
+test('audit verification runs on request and presents authenticated event history',async t=>{
+ const {document,logs,click}=await render(t);
+ assert.ok(!logs.some(l=>l.path==='/audit/verify'));
+ await click('校验审计历史');
+ assert.match(document.body.textContent,/校验通过 · 已核对 3 条事件/);
+ assert.match(document.body.textContent,/sandbox_call/);
+ assert.ok(logs.some(l=>l.path==='/audit/events?run_id=r1&after=0&limit=50'));
+});
+
+test('audit tampering is visible and prevents event display and checkpoint export',async t=>{
+ const {document,logs,click}=await render(t,{auditFailure:true});
+ await click('校验审计历史');
+ assert.match(document.body.textContent,/校验失败：AUDIT_EVENT_MISMATCH · 序号 2/);
+ assert.ok(!logs.some(l=>l.path.startsWith('/audit/events?')));
+ const exportButton=[...document.querySelectorAll('button')].find(b=>b.textContent.includes('导出签名检查点'));
+ assert.ok(exportButton.disabled);
 });

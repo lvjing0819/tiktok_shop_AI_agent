@@ -12,13 +12,21 @@ load_dotenv()
 app = FastAPI(title="TikTok Shop Agent Workbench", version="0.8.0")
 
 
-from app.sandbox import SandboxError
 from fastapi.responses import JSONResponse
+from app.audit_ledger import AuditError
+
+
+@app.exception_handler(AuditError)
+async def audit_failure(request,exc):
+    return JSONResponse(status_code=503,content={'detail':str(exc),'audit_error':{'code':exc.code,'database_committed':exc.committed,'automatic_retry':False}},headers={'Cache-Control':'no-store'})
+
+
+from app.sandbox import SandboxError
 
 
 @app.exception_handler(SandboxError)
 async def sandbox_failure(request, exc):
-    unavailable={'RUNTIME_UNAVAILABLE','IMAGE_UNAVAILABLE','CLEANUP_UNCONFIRMED','POLICY_MISMATCH'}
+    unavailable={'AUDIT_INTEGRITY','RUNTIME_UNAVAILABLE','IMAGE_UNAVAILABLE','CLEANUP_UNCONFIRMED','POLICY_MISMATCH'}
     return JSONResponse(status_code=503 if exc.observation['code'] in unavailable else 502,
                         content={'detail':str(exc),'sandbox_observation':exc.observation},
                         headers={'Cache-Control':'no-store'})
@@ -373,6 +381,9 @@ app.include_router(analytics_router(scope))
 
 from app.agent_runtime_routes import router as agent_runtime_router
 app.include_router(agent_runtime_router(scope))
+
+from app.audit_routes import router as audit_router
+app.include_router(audit_router(scope))
 
 # A production build can be served by the same local API process.
 from pathlib import Path

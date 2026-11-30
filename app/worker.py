@@ -69,6 +69,13 @@ def main():
     logging.basicConfig(level=logging.INFO)
     logging.getLogger("httpx").setLevel(logging.WARNING)
     logging.getLogger("httpcore").setLevel(logging.WARNING)
+    def verify_audit_history():
+        from app import audit_ledger
+        while True:
+            try:audit_ledger.monitor_once()
+            except Exception:logger.error('审计完整性监测未完成，请检查审计状态')
+            time.sleep(10)
+    threading.Thread(target=verify_audit_history,daemon=True).start()
     def recover_sandboxes():
         import asyncio
         from app import sandbox

@@ -84,7 +84,10 @@ def router(scope):
     @r.get('/api/sandbox/alerts')
     def resource_alerts(workspace=Depends(scope)):
         from app.sandbox_resources import ALERT_KIND
-        return sorted(store.list_records(ALERT_KIND,workspace),key=lambda r:r['last_seen'],reverse=True)[:100]
+        from app import audit_ledger
+        rows=store.list_records(ALERT_KIND,workspace)
+        rows += [{**a,'id':'audit:'+a['id'],'last_seen':a['last_checked'],'scope':'audit'} for a in store.list_records(audit_ledger.ALERT_KIND,workspace)]
+        return sorted(rows,key=lambda r:r['last_seen'],reverse=True)[:100]
     @r.get('/api/sandbox/idle')
     def idle_environments(workspace=Depends(scope)):
         fields=('id','run_id','source_kind','source_id','session_id','status','idle_since','idle_until','idle_timeout_seconds','checkpoint_ready','requires_attention','attention_reason','runtime_state_required')

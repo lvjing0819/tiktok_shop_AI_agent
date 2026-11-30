@@ -170,7 +170,7 @@ def apply(workspace,preview_id,confirmation):
         for action in report['actions']:
             kind,key=action['kind'],action['id'];item=store.get(key,kind,workspace,conn)
             if action['action']=='delete':
-                conn.execute(delete(store.records).where(store.records.c.kind==kind,store.records.c.shop==workspace,store.records.c.id==key))
+                store.remove(key,kind,workspace,conn)
                 continue
             if action['action'] in ('mark','mark_record'):item['cleanup_due_at']=now+policy.grace_days*DAY
             elif action['action']=='expire':

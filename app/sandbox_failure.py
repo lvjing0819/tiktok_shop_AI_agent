@@ -10,7 +10,7 @@ from jsonschema import Draft202012Validator
 from app import model
 
 HARD = {
-    'RUNTIME_UNAVAILABLE', 'IMAGE_UNAVAILABLE', 'CLEANUP_UNCONFIRMED',
+    'AUDIT_INTEGRITY', 'RUNTIME_UNAVAILABLE', 'IMAGE_UNAVAILABLE', 'CLEANUP_UNCONFIRMED',
     'POLICY_MISMATCH', 'CREATE_FAILED', 'RUNTIME_PROTOCOL', 'RUNTIME_ERROR',
     'FILE_KEY_UNAVAILABLE', 'FILE_STORAGE_FAILED', 'CHECKPOINT_UNAVAILABLE',
     'STATE_UNKNOWN', 'TASK_SANDBOX_SCOPE', 'STALE_ATTEMPT', 'CANCELLED',
@@ -26,7 +26,7 @@ def safe_text(value, *, sensitive=(), limit=1600, redact_urls=True):
     """Best-effort redaction, not arbitrary-data DLP or a prompt firewall."""
     text = value.decode('utf-8', errors='replace') if isinstance(value, bytes) else str(value)
     hidden = set(v for k, v in os.environ.items() if len(v) >= 8 and
-                 any(s in k.upper() for s in ('SECRET', 'TOKEN', 'API_KEY', 'APP_KEY', 'PASSWORD', 'ARTIFACT_KEY', 'ENCRYPTION_KEY')))
+                 any(s in k.upper() for s in ('SECRET', 'TOKEN', 'API_KEY', 'APP_KEY', 'PASSWORD', 'ARTIFACT_KEY', 'ENCRYPTION_KEY', 'HMAC_KEY', 'SIGNING_KEY')))
     hidden.update(v for v in sensitive if isinstance(v, str) and len(v) >= 8)
     for secret in sorted(hidden, key=len, reverse=True):
         text = text.replace(secret, '[redacted]')

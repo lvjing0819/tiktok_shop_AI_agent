@@ -104,7 +104,7 @@ def _unlink(workspace,key):
 def scan_content(raw):
     try:text=raw.decode('utf-8');data=json.loads(text)
     except (UnicodeError,ValueError):raise FileError('FILE_TYPE','仅接收有效UTF-8 JSON产物') from None
-    known=[v for k,v in os.environ.items() if len(v)>=8 and re.search(r'(SECRET|TOKEN|API_KEY|PASSWORD)',k,re.I)]
+    known=[v for k,v in os.environ.items() if len(v)>=8 and re.search(r'(SECRET|TOKEN|API_KEY|PASSWORD|HMAC_KEY|SIGNING_KEY|ARTIFACT_KEY|ENCRYPTION_KEY)',k,re.I)]
     if any(value in text for value in known) or re.search(r'-----BEGIN .*PRIVATE KEY|\bBearer\s+\S+|<\s*(script|html)\b',text,re.I):
         raise FileError('FILE_SECRET','检测到凭据或禁止的活动内容，产物已拒绝')
     def walk(value):
@@ -177,6 +177,13 @@ def stage(ctx,job,bundle):
                 refs.append({'file_id':key,'version':1,'checksum':checksum})
         return refs
     except BaseException as exc:
+        from app.audit_ledger import AuditError
+        if isinstance(exc,AuditError):
+            if not exc.committed:
+                for key in written:
+                    try:_unlink(workspace,key)
+                    except OSError:pass
+            raise
         for key in written:
             try:_unlink(workspace,key)
             except OSError:pass
@@ -323,7 +330,7 @@ def sweep_orphans(workspace):
             except FileNotFoundError:continue
             if not stat.S_ISREG(info.st_mode) or time.time()-info.st_mtime<7*86400:continue
             with store.db(write=True) as conn:
-                if store.get(name[:-4],KIND,workspace,conn):continue
+                if store.get(name[:-4],KIND,workspace,conn) or store.get(name[:-4],'task_file',workspace,conn):continue
                 try:os.unlink(name,dir_fd=directory)
                 except FileNotFoundError:continue
                 event(conn,workspace,{},'orphan_removed',file_id=name[:-4])

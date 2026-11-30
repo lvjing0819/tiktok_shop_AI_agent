@@ -1,3 +1,4 @@
+import AuditTrail from './AuditTrail';
 import CodeAuthorization, { hasCodeGrant } from './CodeAuthorization';
 import { TaskFileList, uploadTaskFiles } from './TaskFiles';
 import { MetricHelp } from "./MetricGuide";
@@ -397,6 +398,7 @@ export default function OperationsPanel({
               {error.replace(/^Error: /, "")}
             </div>
           )}
+          <AuditTrail key={active.id} api={api} runId={active.id}/>
           <TaskFileList api={api} runId={active.id} updated={active.state_version} canDelete={["completed","failed","cancelled"].includes(active.status)}/>
           {active.plan.clarification && (
             <div className="inline-notice">
