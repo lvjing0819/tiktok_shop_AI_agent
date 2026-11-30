@@ -11,6 +11,12 @@ import time
 from decimal import Decimal, ROUND_UP
 from pathlib import Path
 
+EXECUTION_DEADLINE=None
+
+def remaining_execution(default):
+    return min(default,max(0.,EXECUTION_DEADLINE-time.monotonic())) if EXECUTION_DEADLINE is not None else default
+
+
 
 def pricing(data):
     fields={'unit_cost','logistics','fixed_fees','fee_rate','target_margin','available','listing_cap'}
@@ -217,6 +223,7 @@ def task_pids():
 
 def task_process(argv,seconds):
     import subprocess,signal,selectors
+    if seconds<=0:raise CodeFailure(124)
     before=task_pids();streams={'stdout':bytearray(),'stderr':bytearray()}
     def child_limits():
         resource.setrlimit(resource.RLIMIT_NOFILE,(128,128))
@@ -258,7 +265,7 @@ def file_command(data):
     argv=policy['argv'](args,item.get('name'))
     paths=task_inputs(data['inputs'])
     if args['command']=='cat' and len(base64.b64decode(item['content_b64'],validate=True))>32768:raise ValueError('cat input limit')
-    result=task_process(argv,10)
+    result=task_process(argv,remaining_execution(10))
     return {**result,'command':args['command'],'argv':argv,'file':{'file_id':item['file_id'],'path':paths[0]['path']}}
 
 
@@ -276,7 +283,7 @@ def task_execute(data):
             except FileNotFoundError:pass
     finally:os.close(directory)
     argv=['python','-I','-B','-c',data['source']] if data['runtime']=='python' else ['/bin/sh','-c',data['source']]
-    execution=task_process(argv,30);rc=execution['exit_code']
+    execution=task_process(argv,remaining_execution(30));rc=execution['exit_code']
     if rc:return {**execution,'inputs':inputs,'outputs':[]}
     results=[];total=0;directory=os.open(folder,os.O_RDONLY|os.O_DIRECTORY|os.O_NOFOLLOW)
     try:
@@ -301,7 +308,9 @@ def main():
     jobs={'pricing_v1':pricing,'pricing_export_v1':pricing_export,'selftest_v1':selftest,'oom_probe_v1':oom_probe,'timeout_probe_v1':timeout_probe,'api_gateway_v1':api_request,'checkpoint_probe_v1':checkpoint_probe,'file_read_v1':task_read,'code_execute_v1':task_execute,'file_command_v1':file_command}
     if request['job'] not in jobs:raise ValueError('Unknown job')
     if request['job'] not in ('file_read_v1','code_execute_v1','file_command_v1') and len(raw)>65536:raise ValueError('Input too large')
+    probe_started=time.monotonic()
     probe=runtime_probe({})
+    probe_seconds=time.monotonic()-probe_started
     limits=probe['limits'];expected=request['limits']
     quota,period=map(int,limits['cpu.max'].split())
     if (probe['uid']!=65532 or probe['seccomp']!='2' or probe['no_new_privs']!='1'
@@ -310,14 +319,32 @@ def main():
         or os.statvfs('/work').f_frsize*os.statvfs('/work').f_blocks>expected['tmp_bytes']
         or int(limits['pids.max'])>expected['pids'] or quota/period>expected['nano_cpus']/1_000_000_000):
         raise ValueError('Isolation not enforced')
-    if request['job']=='pricing_export_v1':
-        from uuid import uuid4
-        folder=Path('/work')/('output-'+uuid4().hex)
-        result=pricing_export(request['data'],folder)
-    else:result=jobs[request['job']](request['data'])
-    answer={'protocol':1,'job':request['job'],'data':result}
-    if request['job']=='pricing_export_v1':
-        answer['files']=[package_file(folder,'pricing.json','output'),package_file(folder,'intermediate.json','temporary')]
+    import runpy,signal
+    global EXECUTION_DEADLINE
+    budget=runpy.run_path('/opt/shop-sandbox/timeout_policy.py')['worker_budget'](request['job'],expected)
+    execution_started=time.monotonic()
+    EXECUTION_DEADLINE=execution_started+budget if budget is not None else None
+    # Arbitrary child processes have their own kill-and-reap loop. Fixed in-process
+    # jobs use an alarm; the outer executor remains a separate hard watchdog.
+    use_alarm=budget is not None and request['job'] not in ('code_execute_v1','file_command_v1')
+    def timed_out(signum,frame):raise CodeFailure(124)
+    previous=signal.signal(signal.SIGALRM,timed_out) if use_alarm else None
+    if use_alarm:signal.setitimer(signal.ITIMER_REAL,budget)
+    try:
+        if request['job']=='pricing_export_v1':
+            from uuid import uuid4
+            folder=Path('/work')/('output-'+uuid4().hex)
+            result=pricing_export(request['data'],folder)
+        else:result=jobs[request['job']](request['data'])
+        answer={'protocol':1,'job':request['job'],'data':result}
+        if request['job']=='pricing_export_v1':
+            answer['files']=[package_file(folder,'pricing.json','output'),package_file(folder,'intermediate.json','temporary')]
+        if budget is not None and time.monotonic()>EXECUTION_DEADLINE:raise CodeFailure(124)
+        answer['timing']={'probe_seconds':round(probe_seconds,6),'execution_seconds':round(time.monotonic()-execution_started,6)}
+    finally:
+        if use_alarm:
+            signal.setitimer(signal.ITIMER_REAL,0);signal.signal(signal.SIGALRM,previous)
+        EXECUTION_DEADLINE=None
     usage=resource.getrusage(resource.RUSAGE_SELF)
     answer['usage']={'cpu_seconds':round(usage.ru_utime+usage.ru_stime,6),'peak_rss_kib':usage.ru_maxrss}
     sys.stdout.write(json.dumps(answer,ensure_ascii=False,separators=(',',':'))+'\n')

@@ -78,6 +78,10 @@ def router(scope):
         try:harness.get(key,workspace)
         except LookupError as e:raise HTTPException(404,str(e))
         return sandbox_files.history(workspace,run_id=key)
+    @r.get('/api/sandbox/timeouts')
+    def timeout_status(workspace=Depends(scope)):
+        from app.adaptive_timeout import status
+        return status(workspace)
     @r.get('/api/sandbox/status')
     async def sandbox_status(workspace=Depends(scope)):
         return await sandbox.status()

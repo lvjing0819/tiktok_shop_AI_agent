@@ -15,9 +15,9 @@ from app.tool_registry import ExecutionError
 from app.sandbox_failure import safe_text, diagnostics
 
 PROJECT='tiktok-shop-agent-sandbox-v1-'+hashlib.sha256(str(Path(__file__).resolve().parents[1]).encode()).hexdigest()[:12]
-IMAGE_VERSION='v7'
-IMAGE_TAG='tiktok-shop-agent-sandbox:v7'
-POLICY_VERSION='allowlist-task-code-v7'
+IMAGE_VERSION='v8'
+IMAGE_TAG='tiktok-shop-agent-sandbox:v8'
+POLICY_VERSION='allowlist-task-code-v8'
 MAX_INPUT=65536
 MAX_OUTPUT=32768
 
@@ -276,9 +276,11 @@ async def _run_single_job(ctx,job,data,*,policy=None,gateway=None):
         result=json.loads(out)
         if gateway is not None:
             gateway.validate_delivery(result.get('data'))
-        if set(result) not in ({'protocol','job','data','usage'},{'protocol','job','data','usage','files'}) or type(result['protocol']) is not int or result['protocol']!=1 or result['job']!=job or not isinstance(result['data'],dict):
+        if set(result)-{'timing','files'}!={'protocol','job','data','usage'} or type(result['protocol']) is not int or result['protocol']!=1 or result['job']!=job or not isinstance(result['data'],dict):
             raise SandboxError('INVALID_OUTPUT','沙箱输出不符合数据契约')
         if 'file_refs' in result['data']:raise SandboxError('INVALID_OUTPUT','文件引用只能由受控存储生成')
+        from app.adaptive_timeout import validate_timing
+        validate_timing(result.get('timing'),time.monotonic()-started,policy.timeout)
         await current(ctx)
         usage=result['usage']
         if not isinstance(usage,dict) or set(usage)!={'cpu_seconds','peak_rss_kib'} or any(type(v) not in (int,float) or not math.isfinite(v) or v<0 for v in usage.values()):raise SandboxError('INVALID_OUTPUT','资源统计无效')

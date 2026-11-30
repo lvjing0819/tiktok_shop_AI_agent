@@ -17,6 +17,7 @@ import secrets
 import time
 from uuid import uuid4
 from jsonschema import Draft202012Validator
+from app import adaptive_timeout as adaptive
 from app import sandbox, execution_context, prompt_security as ps
 from app.tool_registry import ExecutionError
 
@@ -112,6 +113,8 @@ class Grant:
         self.token, self.used, self.error, self.sandbox_id = secrets.token_urlsafe(32), False, None, None
         self.expires = min(time.monotonic()+60, scope.ctx['deadline_monotonic'])
         self.response = None
+        self.phase_timings = {}
+        self.timeout_decision = None
         self.sensitive = tuple(sensitive) + tuple(v for k,v in os.environ.items()
             if any(s in k.upper() for s in ('SECRET','TOKEN','API_KEY','PASSWORD')))
 
@@ -132,6 +135,23 @@ class Grant:
                 'operation': self.operation, 'status': status,
                 'request_checksum': hashlib.sha256(encoded(self.arguments)).hexdigest(), **fields})
 
+    def freeze_timeout(self):
+        # Called only after cold startup and capability validation, once per call.
+        from app.task_sandbox import active_task
+        root=active_task.get()
+        boundary=min(self.expires,self.scope.ctx['deadline_monotonic'],root.ctx['deadline_monotonic'] if root else float('inf'))
+        self.timeout_decision=adaptive.choose(self.scope.ctx['workspace'],adaptive.descriptor(
+            'network_read_v1',self.arguments,version=sandbox.IMAGE_VERSION,service=self.scope.service,operation=self.operation)).clamp(boundary-time.monotonic())
+        self.network_deadline=min(boundary-self.timeout_decision.reserve,time.monotonic()+self.timeout_decision.seconds)
+        self.audit('network_budget',network_timeout_policy=self.timeout_decision.public())
+        return self.network_deadline
+
+    async def timed_perform(self):
+        started=time.monotonic()
+        try:return await self.perform()
+        finally:
+            self.phase_timings['network_seconds']=round(self.phase_timings.get('network_seconds',0.)+time.monotonic()-started,6)
+
     async def dispatch(self, frame):
         await self.scope.current()
         expected = {'protocol': 1, 'kind': 'gateway_request', **self.input()}
@@ -145,23 +165,32 @@ class Grant:
         self.used = True  # Consume before await; upstream failures are not replayable.
         self.audit('allowed')
         token = active.set(None)  # Trusted adapter cannot recursively re-enter this gateway.
+        network_started=time.monotonic();deadline=None
         try:
-            async with asyncio.timeout(45): value = await self.perform()
+            deadline = self.freeze_timeout()
+            async with asyncio.timeout_at(deadline): value = await self.timed_perform()
             await self.scope.current()
             raw = check_result(value, self.sensitive)
             if self.scope.bytes + len(raw) > MAX_TOTAL:
                 raise deny('GATEWAY_BUDGET', 'API 返回数据额度已用尽')
             self.scope.bytes += len(raw)
+            self.phase_timings['gateway_seconds']=round(time.monotonic()-network_started,6)
+            self.audit('completed', response_bytes=len(raw), response_checksum=hashlib.sha256(raw).hexdigest(),phase_timings=self.phase_timings)
+            # Validate and audit before training. Failures never enter the EMA.
+            adaptive.observe(self.timeout_decision,time.monotonic()-network_started,'success')
             self.response = value
-            self.audit('completed', response_bytes=len(raw), response_checksum=hashlib.sha256(raw).hexdigest())
             return {'protocol':1, 'kind':'gateway_response', 'data':value}
         except Exception as exc:
             self.error = exc
             self.audit('failed', reason=exc.observation['code'] if isinstance(exc,sandbox.SandboxError) else 'upstream_failed')
             raise
         finally:
-            if self.response is None and self.error is None:self.audit('aborted',reason='cancelled_or_timeout')
-            active.reset(token)
+            self.phase_timings['gateway_seconds']=round(time.monotonic()-network_started,6)
+            try:
+                if self.response is None and self.timeout_decision is not None:
+                    adaptive.observe(self.timeout_decision,None,'timeout' if deadline is not None and time.monotonic()>=deadline else 'failure')
+                if self.response is None and self.error is None:self.audit('aborted',reason='cancelled_or_timeout')
+            finally:active.reset(token)
 
     def validate_delivery(self, value):
         if not self.used or self.response is None or encoded(value) != encoded(self.response):

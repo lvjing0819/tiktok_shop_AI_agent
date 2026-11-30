@@ -314,7 +314,8 @@ def summary(kind,item):
             'error_code','reason','input_checksum','output_checksum','command_policy','command_argv','call_count',
             'runtime_state_required','checkpoint_ready','restore_ready','requires_attention','attention_reason',
             'scope','stopped_confirmed','resource_trip','resource_stop_confirmed','resource_error','code','active',
-            'file_id','name','size','sha256','purpose','sensitivity','approved','steps','gateway')
+            'file_id','name','size','sha256','purpose','sensitivity','approved','steps','gateway',
+            'phase_timings','timeout_policy','network_timeout_policy','host_validation')
     result={k:clean(item[k]) for k in fields if k in item}
     if item.get('resource_trip') and isinstance(item.get('resources'),dict):
         result['resources']={k:clean(v) for k,v in item['resources'].items() if k in ('pids','pid_limit','pressure_samples','cpu_percent','memory_percent')}

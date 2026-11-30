@@ -16,7 +16,7 @@ import re
 import time
 from uuid import uuid4
 from sqlalchemy import select
-from app import sandbox as s, store
+from app import sandbox as s, store, adaptive_timeout as adaptive
 from app.audit_ledger import AuditError
 from app.tool_registry import ExecutionError
 
@@ -148,21 +148,36 @@ class TaskSandbox:
             raise s.SandboxError('POLICY_MISMATCH','任务期间不可扩大或更换沙箱资源策略')
         request=json.dumps({'job':job,'data':data,'limits':asdict(self.policy)},ensure_ascii=False,separators=(',',':'),allow_nan=False).encode()+b'\n'
         if len(request)>(8_000_000 if job in ('file_read_v1','code_execute_v1','file_command_v1') else s.MAX_INPUT):raise s.SandboxError('INPUT_LIMIT','任务输入过大')
+        decision=adaptive.choose(ctx['workspace'],adaptive.descriptor(job,data,version=s.IMAGE_VERSION)) if job in adaptive.BOUNDS else None
+        remaining=lambda:min(self.ctx['deadline_monotonic'],ctx.get('deadline_monotonic',self.ctx['deadline_monotonic']))-time.monotonic()
         self.busy=True;key=self.key+':'+str(uuid4());started=time.monotonic();task=None;safe_upstream=False;diagnostic=None;watcher=None
+        phases={};execution_started=None
         if gateway is not None:gateway.sandbox_id=self.key;gateway.call_id=key
         try:
+            if decision is not None:decision=decision.clamp(min(remaining(),policy.timeout+decision.reserve))
             await self.ensure(ctx);await self.verify(running=True)
+            phases['prepare_seconds']=round(time.monotonic()-started,6)
+            if decision is not None:decision=decision.clamp(min(remaining(),policy.timeout+decision.reserve))
+            limits=asdict(self.policy)
+            if decision is not None:limits['execution_seconds']=decision.seconds
+            request=json.dumps({'job':job,'data':data,'limits':limits},ensure_ascii=False,separators=(',',':'),allow_nan=False).encode()+b'\n'
+            outer=min(policy.timeout,remaining()-adaptive.CLEANUP_RESERVE,decision.outer_cap if decision else policy.timeout,
+                      decision.seconds+decision.guard if decision else policy.timeout)
+            if outer<=0:raise TimeoutError('任务预算已耗尽，未启动工具')
+            call_deadline=time.monotonic()+outer
             if job in ('file_read_v1','code_execute_v1','file_command_v1'):self.require_runtime()
             if gateway is not None:
                 # Issue the usable lifetime after cold start, before disclosing
                 # the one-use capability to this fixed worker process.
                 gateway.expires=min(time.monotonic()+60,gateway.scope.ctx['deadline_monotonic'])
             self.calls+=1
-            call_audit(ctx,key,self.key,status='running',job=job,input_checksum=hashlib.sha256(request).hexdigest(),**command_details)
+            call_audit(ctx,key,self.key,status='running',job=job,input_checksum=hashlib.sha256(request).hexdigest(),timeout_policy={**decision.public(),'outer_seconds':outer} if decision else {'mode':'gateway_separate_budget','outer_seconds':outer},phase_timings=phases,**command_details)
             s.audit(self.ctx,self.key,call_count=self.calls)
             options={'gateway':gateway,'gateway_errors':True,'limit':2_100_000} if gateway else ({'limit':8_000_000} if job=='code_execute_v1' else {'limit':150_000} if job in ('file_read_v1','file_command_v1') else {})
+            if time.monotonic()>=call_deadline:raise TimeoutError('授权审计期间预算已耗尽，未启动工具')
+            execution_started=time.monotonic()
             task=asyncio.create_task(s.command(['exec','--interactive',self.container_id,'python','-I','-B','/opt/shop-sandbox/worker.py'],
-                input=request,timeout=min(40 if job=='code_execute_v1' else 20 if job=='file_command_v1' else policy.timeout,max(.01,self.ctx['deadline_monotonic']-time.monotonic())),**options))
+                input=request,timeout=max(.01,call_deadline-time.monotonic()),**options))
             from app import sandbox_resources as resources
             watcher=asyncio.create_task(resources.monitor_call(ctx,self.key,task))
             while not task.done():
@@ -172,6 +187,7 @@ class TaskSandbox:
                     raise s.SandboxError('AUDIT_INTEGRITY' if isinstance(failure,AuditError) else 'RESOURCE_MONITOR_UNAVAILABLE','任务监控或审计不可用，执行已停止')
                 await self.check(ctx)
             rc,out,stderr=await task
+            phases['transport_seconds']=round(time.monotonic()-execution_started,6)
             sensitive=((gateway.token,)+gateway.sensitive) if gateway else ()
             diagnostic=s.diagnostics(rc,stderr,sensitive=sensitive)
             self.remote_started=self.remote_started or bool(gateway is not None and gateway.used)
@@ -187,20 +203,25 @@ class TaskSandbox:
                     raise gateway.error
                 raise s.SandboxError('STATE_UNKNOWN','无法确认失败的API执行进程已正常结束')
             if rc:
-                code={124:'TIMEOUT',125:'OUTPUT_LIMIT',126:'RESIDUAL_PROCESSES'}.get(rc,'JOB_FAILED') if job in ('code_execute_v1','file_command_v1') else 'JOB_FAILED'
+                code={124:'TIMEOUT',125:'OUTPUT_LIMIT',126:'RESIDUAL_PROCESSES'}.get(rc,'JOB_FAILED')
                 raise s.SandboxError(code,'任务中的工具执行失败')
             try:result=json.loads(out)
             except (ValueError,TypeError):raise s.SandboxError('INVALID_OUTPUT','工具输出不是有效JSON') from None
-            if set(result) not in ({'protocol','job','data','usage'},{'protocol','job','data','usage','files'}) or type(result['protocol']) is not int or result['protocol']!=1 or result['job']!=job or not isinstance(result['data'],dict) or 'file_refs' in result['data']:
+            if set(result)-{'timing','files'}!={'protocol','job','data','usage'} or type(result['protocol']) is not int or result['protocol']!=1 or result['job']!=job or not isinstance(result['data'],dict) or 'file_refs' in result['data']:
                 raise s.SandboxError('INVALID_OUTPUT','工具输出不符合数据契约')
+            try:timing=adaptive.validate_timing(result.get('timing'),phases['transport_seconds'],decision.seconds if decision else outer)
+            except ValueError:raise s.SandboxError('INVALID_OUTPUT','执行耗时统计无效') from None
+            if timing:phases.update(worker_probe_seconds=timing['probe_seconds'],execution_seconds=timing['execution_seconds'])
+            if gateway is not None:phases.update(gateway.phase_timings)
             usage=result['usage']
             if not isinstance(usage,dict) or set(usage)!={'cpu_seconds','peak_rss_kib'} or any(type(v) not in (int,float) or not math.isfinite(v) or v<0 for v in usage.values()):raise s.SandboxError('INVALID_OUTPUT','资源统计无效')
             if gateway is not None:gateway.validate_delivery(result['data'])
             from app import sandbox_files
             try:refs=sandbox_files.stage({**ctx,'sandbox_id':self.key},job,result.get('files',[]))
             except sandbox_files.FileError as exc:raise s.SandboxError(exc.code,str(exc)) from None
-            call_audit(ctx,key,self.key,status='completed',output_checksum=hashlib.sha256(out).hexdigest(),worker_reported_usage=usage,elapsed_seconds=round(time.monotonic()-started,3))
-            return {**result['data'],**({'file_refs':refs} if refs else {})}
+            call_audit(ctx,key,self.key,status='completed',output_checksum=hashlib.sha256(out).hexdigest(),worker_reported_usage=usage,phase_timings=phases,elapsed_seconds=round(time.monotonic()-started,3))
+            measurement=adaptive.Measurement(decision,timing['execution_seconds'],lambda **fields:call_audit(ctx,key,self.key,**fields)) if decision is not None and timing else None
+            return adaptive.MeasuredResult({**result['data'],**({'file_refs':refs} if refs else {})},measurement)
         except BaseException as exc:
             self.remote_started=self.remote_started or bool(gateway is not None and gateway.used)
             if task is not None and not task.done():
@@ -211,7 +232,8 @@ class TaskSandbox:
             if diagnostic:
                 prior=failure.observation.get('diagnostics',{})
                 failure.observation['diagnostics']={**diagnostic,**{k:v for k,v in prior.items() if v not in (None,'',False)}}
-            try:call_audit(ctx,key,self.key,status='failed',error_code=code,elapsed_seconds=round(time.monotonic()-started,3))
+            if execution_started is not None:phases['transport_seconds']=round(time.monotonic()-execution_started,6)
+            try:call_audit(ctx,key,self.key,status='failed',error_code=code,phase_timings=phases,timeout_policy=decision.public() if decision else None,elapsed_seconds=round(time.monotonic()-started,3))
             except Exception:pass  # Audit failure still stops execution, never permits a fallback.
             if not safe_upstream:
                 self.failed=True;self.error_code=code
@@ -220,6 +242,9 @@ class TaskSandbox:
                     cleanup.observation['cause_code']=code
                     if failure.observation.get('diagnostics'):cleanup.observation['diagnostics']=failure.observation['diagnostics']
                     failure=cleanup
+            if decision is not None and execution_started is not None:
+                try:adaptive.observe(decision,None,'timeout' if code=='TIMEOUT' else 'failure')
+                except Exception:pass
             if safe_upstream:raise
             existing=failure.observation.get('sandbox_id')
             failure.observation.update(sandbox_id=existing or self.key,stopped_confirmed=self.closed if not existing or existing==self.key else False)

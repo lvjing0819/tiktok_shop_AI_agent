@@ -1,4 +1,5 @@
 """Reviewed business tools; unconnected media/publication remain explicit blockers."""
+from app import adaptive_timeout as adaptive
 from app import prompt_security as ps
 import asyncio
 import json
@@ -127,9 +128,12 @@ async def product_draft(ctx,args):
     result=await sandbox.run_job(ctx,'pricing_export_v1' if args.get('export_pricing_report') else 'pricing_v1',payload)
     refs=result.pop('file_refs',[])
     try:
-        return await commit_listing(ctx,args,snapshot,result,refs)
+        value=await commit_listing(ctx,args,snapshot,result,refs)
+        adaptive.accept(result)
+        return value
     finally:
-        sandbox_files.discard(ctx,refs)  # Published files are retained; failed staged files are reclaimed.
+        try:adaptive.reject(result)
+        finally:sandbox_files.discard(ctx,refs)  # Published files are retained; failed staged files are reclaimed.
 
 
 async def commit_listing(ctx,args,snapshot,result,refs):
