@@ -9,6 +9,7 @@ from jsonschema import Draft202012Validator
 from app import model, memory, ads_accounts, ads_analysis, social_agent, store
 from app import shop_api, shop_read, shop_conversation, leader, harness
 from app.tool_registry import ExecutionError
+from app import prompt_security as ps
 from app.mcp_results import payload, success
 
 
@@ -110,7 +111,7 @@ def history_context(shop, kind, metadata, messages, session):
     )
     evidence = []
     for item in (previous.get("evidence", []) if previous else [])[-3:]:
-        encoded = json.dumps(item["result"], ensure_ascii=False)
+        encoded = json.dumps(ps.clean(item["result"]), ensure_ascii=False)
         evidence.append(
             {
                 "evidence_id": item["evidence_id"],
@@ -160,7 +161,7 @@ async def _route(session_id, shop, text, messages, session):
         def fence(conn):
             if time.monotonic()>=deadline:raise ExecutionError('会话任务已超时')
         ctx={'workspace':shop,'run_id':str(uuid4()),'step_id':'task',
-             'attempt_id':str(uuid4()),'assert_current':fence,'deadline_monotonic':deadline,'session_id':session_id}
+             'attempt_id':str(uuid4()),'assert_current':fence,'deadline_monotonic':deadline,'session_id':session_id,'user_question':text}
         async with task_scope(ctx) as task:
             outcome=await dispatch(session_id, shop, text, messages, session)
             if outcome.get('run',{}).get('status')=='needs_input' and task.created and not task.failed and not task.closed:
@@ -184,20 +185,11 @@ async def dispatch(session_id, shop, text, messages, session):
         "工具不支持任何写操作。发布/上架/库存修改/财务结算等未接入功能须说明现状。Shop订单查询按创建时间，已实现只读。"
         "时区未确认时不自行假定。不要在路由回复中直接给实时指标。"
     )
-    routed_messages = messages[:-1] + [
-        {
-            "role": "system",
-            "content": instruction
-            + "\n"
-            + json.dumps(
-                {
-                    "query_context": context,
-                    "current_utc": datetime.now(timezone.utc).isoformat(),
-                },
-                ensure_ascii=False,
-            ),
-        },
-        messages[-1],
+    routed_messages = [
+        {'role':'system','content':instruction+'\n'+ps.RULES},
+        ps.context_message('session_history',messages[:-1]),
+        ps.context_message('query_context',{'query_context':context,'current_utc':datetime.now(timezone.utc).isoformat()}),
+        {'role':'user','content':ps.clean(text)},
     ]
     reply = await asyncio.to_thread(model.message, routed_messages, TOOLS)
     calls = reply.get("tool_calls") or []
@@ -279,7 +271,7 @@ async def dispatch(session_id, shop, text, messages, session):
             preview={'id':step_id,'status':state['status'],'summary':result.get('agent_summary') or result.get('summary'),'error':state.get('error'),'artifact_ref':result.get('artifact_ref')}
             try:
                 loaded=agent_artifacts.load(result,shop)
-                raw=json.dumps(loaded.get('data',{}),ensure_ascii=False)
+                raw=json.dumps(ps.clean(loaded.get('data',{})),ensure_ascii=False)
                 preview.update(data_preview=raw[:2000],preview_truncated=len(raw)>2000)
             except ExecutionError:preview['result_expired']=True
             summaries.append(preview)
@@ -454,4 +446,4 @@ async def dispatch(session_id, shop, text, messages, session):
     )
     context.pop("pending_ads", None)
     label = f"账户：{account['name']}；日期：{start} 至 {end}；账户时区：{account.get('timezone') or '未返回'}；币种：{account.get('currency') or '未返回'}。\n\n"
-    return finish(label + report["answer"])
+    return finish(label + report["answer"],"completed" if report.get("data_verified") else "needs_input")

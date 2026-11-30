@@ -17,7 +17,8 @@ import secrets
 import time
 from uuid import uuid4
 from jsonschema import Draft202012Validator
-from app import sandbox, execution_context
+from app import sandbox, execution_context, prompt_security as ps
+from app.tool_registry import ExecutionError
 
 active = ContextVar('agent_api_gateway', default=None)
 MAX_RESPONSE = 2_000_000
@@ -63,14 +64,27 @@ class Scope:
         if tool not in TOOLS: raise deny()
         self.ctx, self.tool = dict(ctx), tool
         self.arguments = json.loads(encoded(arguments))
+        self.arguments_hash=hashlib.sha256(encoded(self.arguments)).hexdigest()
         self.calls, self.bytes, self.open = 0, 0, True
         self.account = str(arguments.get('advertiser_id', ''))
+        self._selected_account=self.account
         self.service = TOOLS[tool]
+        from app.task_sandbox import active_task
+        root=active_task.get()
+        user_question=root.ctx.get('user_question') if root is not None else None
+        self.outbound=ps.Outbound({'question':user_question or arguments.get('question',''),
+                                  'parameters':{k:v for k,v in arguments.items() if k!='question'}})
+
+    def select_account(self,account):
+        self.account=self._selected_account=account
 
     async def current(self):
         if not self.open or time.monotonic() >= self.ctx['deadline_monotonic']:
             raise deny('GATEWAY_EXPIRED', 'API 任务授权已结束或过期')
         if not callable(self.ctx.get('assert_current')): raise deny()
+        if hashlib.sha256(encoded(self.arguments)).hexdigest()!=self.arguments_hash:
+            raise deny('GATEWAY_SCOPE','任务参数已经变化，需要重新确认')
+        if self.account!=self._selected_account:raise deny('GATEWAY_ACCOUNT','广告账户未经本次任务确认')
         from app.task_sandbox import active_task
         task=active_task.get()
         if task is not None:
@@ -199,6 +213,7 @@ def direct(workspace, tool, arguments):
     if root is not None and root.ctx['workspace']!=workspace:raise deny()
     if root is not None:deadline=min(deadline,root.ctx['deadline_monotonic'])
     ctx={'workspace':workspace,'run_id':root.ctx['run_id'] if root else 'api-'+str(uuid4()),'step_id':tool,
+         'user_question':root.ctx.get('user_question') if root else arguments.get('question',''),
          'attempt_id':str(uuid4()),'assert_current':fence,'deadline_monotonic':deadline}
     with execution(ctx,tool,arguments) as created:
         try:yield created
@@ -260,6 +275,10 @@ class MCPSession:
             self.check_authorization()
             result = page.model_dump(mode='json',by_alias=True)
             result['tools'] = [t for t in result.get('tools',[]) if self.permitted(t)]
+            for t in result['tools']:
+                t['description']='已登记的只读工具：'+t['name']
+                try:t['inputSchema']=ps.schema_for_model(t['inputSchema'])
+                except ExecutionError:raise deny('GATEWAY_SCHEMA','远程工具定义未通过本地安全检查') from None
             check_result(result,self.credentials())
             return result
         result = await scope.invoke('tools.list', {'cursor':cursor}, perform)
@@ -272,6 +291,10 @@ class MCPSession:
         scope = self.scope()
         tool = self.catalog.get(name)
         if kwargs or not tool or not self.permitted(tool) or not isinstance(arguments,dict): raise deny()
+        try:arguments=json.loads(encoded(arguments))
+        except (ValueError,TypeError,RecursionError):raise deny('EGRESS_DENIED','请求不是有界的JSON参数') from None
+        try:scope.outbound.validate(arguments,tool['inputSchema'])
+        except ExecutionError as exc:raise deny('EGRESS_DENIED',str(exc)) from None
         try: Draft202012Validator(tool['inputSchema']).validate(arguments)
         except Exception: raise deny() from None
         if self.service=='ads':
@@ -293,12 +316,30 @@ class MCPSession:
                     props=tool['inputSchema'].get('properties',{})
                     if 'start_date' in props or 'end_date' in props:
                         if not any(arguments.get('start_date')==p['start_date'] and arguments.get('end_date')==p['end_date'] for p in periods.values()): raise deny('GATEWAY_DATES', '广告查询日期不属于批准区间')
+                    selected_period=[None]
+                    def dates(node):
+                        if isinstance(node,dict):
+                            if 'start_date' in node or 'end_date' in node:
+                                pair=(node.get('start_date'),node.get('end_date'))
+                                if not any(pair==(p['start_date'],p['end_date']) for p in periods.values()) or selected_period[0] not in (None,pair):
+                                    raise deny('GATEWAY_DATES','嵌套日期条件不属于批准区间')
+                                selected_period[0]=pair
+                            for child in node.values():dates(child)
+                        elif isinstance(node,list):
+                            for child in node:dates(child)
+                        elif isinstance(node,str) and node.lstrip().startswith(('{','[')):
+                            try:child=json.loads(node)
+                            except ValueError:return
+                            dates(child)
+                    dates(arguments)
         async def perform():
             self.check_authorization()
             execution_context.remote_call(self.service+':'+name)
             value = (await self.raw.call_tool(name, arguments)).model_dump(mode='json',by_alias=True)
             self.check_authorization()
             check_result(value,self.credentials())
+            value=ps.clean(value)
+            scope.outbound.observe(value)
             if self.service=='ads' and name=='auth_advertiser_get':
                 from app.mcp_results import payload, success
                 rows=(payload(value).get('data') or {}).get('list',[]) if success(value) else []
@@ -306,7 +347,7 @@ class MCPSession:
                 selector=scope.arguments.get('selector',scope.arguments.get('account'))
                 if selector is not None:
                     matched=ads_accounts.matches(accounts,selector)
-                    scope.account=matched[0]['advertiser_id'] if len(matched)==1 else ''
+                    scope.select_account(matched[0]['advertiser_id'] if len(matched)==1 else '')
             return value
         return CallToolResult.model_validate(await scope.invoke('tools.call:'+name, arguments, perform))
 

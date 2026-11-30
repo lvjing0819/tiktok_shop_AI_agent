@@ -15,14 +15,14 @@ HARD = {
     'FILE_KEY_UNAVAILABLE', 'FILE_STORAGE_FAILED', 'CHECKPOINT_UNAVAILABLE',
     'STATE_UNKNOWN', 'TASK_SANDBOX_SCOPE', 'STALE_ATTEMPT', 'CANCELLED',
     'GATEWAY_DENIED', 'GATEWAY_EXPIRED', 'GATEWAY_ACCOUNT', 'GATEWAY_AUTH',
-    'GATEWAY_SECRET_OUTPUT', 'GATEWAY_BUDGET',
+    'GATEWAY_SECRET_OUTPUT', 'GATEWAY_BUDGET', 'EGRESS_DENIED', 'GATEWAY_SCOPE', 'GATEWAY_SCHEMA',
     'PROCESS_LIMIT', 'RESOURCE_MONITOR_UNAVAILABLE', 'CAPACITY_LIMIT', 'RESOURCE_POLICY',
 }
 RETRY = {'TIMEOUT', 'JOB_FAILED', 'INVALID_OUTPUT'}
 CORRECT = {'INPUT_LIMIT', 'OUTPUT_LIMIT', 'INVALID_OUTPUT', 'JOB_FAILED'}
 
 
-def safe_text(value, *, sensitive=(), limit=1600):
+def safe_text(value, *, sensitive=(), limit=1600, redact_urls=True):
     """Best-effort redaction, not arbitrary-data DLP or a prompt firewall."""
     text = value.decode('utf-8', errors='replace') if isinstance(value, bytes) else str(value)
     hidden = set(v for k, v in os.environ.items() if len(v) >= 8 and
@@ -35,7 +35,7 @@ def safe_text(value, *, sensitive=(), limit=1600):
     text = re.sub(r'(?i)\bBearer\s+[^\s,"\']+', 'Bearer [redacted]', text)
     text = re.sub(r"""(?ix)(["']?(?:access_token|refresh_token|api_key|app_secret|client_secret|password|authorization|shop_cipher|capability|secret)["']?\s*[:=]\s*)(?:"[^"]*"|'[^']*'|[^\s,;&}]+)""",
                   r'\1[redacted]', text)
-    text = re.sub(r'https?://[^\s<>"\']+', '[redacted URL]', text)
+    if redact_urls:text = re.sub(r'https?://[^\s<>"\']+', '[redacted URL]', text)
     text = re.sub(r'\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b', '[redacted email]', text)
     text = re.sub(r'\x1b\[[0-?]*[ -/]*[@-~]', '', text)
     text = ''.join(c for c in text if c in '\n\t' or ord(c) >= 32)

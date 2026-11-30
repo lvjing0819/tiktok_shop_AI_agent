@@ -1,4 +1,5 @@
 """Persisted graph, approval interrupt, resumable nodes and mock publication."""
+from app import prompt_security as ps
 import json
 from decimal import Decimal, ROUND_UP
 from typing import TypedDict
@@ -22,7 +23,7 @@ def validate(state):
 
 def prepare(state):
     t = dict(state['task'])
-    t['copy'] = model.complete('你是商品运营专员。依据商品事实和已确认店铺偏好生成卖点、英文标题及素材需求，不添加认证功效。', json.dumps({'product': t['product'], 'preferences': t.get('preferences', {})}, ensure_ascii=False))
+    t['copy'] = model.complete('你是商品运营专员。依据商品事实和已确认店铺偏好生成卖点、英文标题及素材需求，不添加认证功效。'+ps.RULES, ps.data('product_facts_and_preferences',{'product': t['product'], 'preferences': t.get('preferences', {})}))
     t['materials'] = {'mode': 'mock', 'image': '待接入图片生成服务', 'video': '待接入视频生成服务'}
     t['status'] = 'awaiting_review'
     t['events'] = t['events'] + ['方案已准备，等待审核；媒体尚未生成']

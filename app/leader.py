@@ -5,6 +5,7 @@ import time
 from datetime import datetime, timezone
 from app import model, memory, harness, execution_context
 from app.tool_registry import ExecutionError
+from app import prompt_security as ps
 
 
 class PlanningUsage:
@@ -44,8 +45,9 @@ async def plan(workspace,question,budget=None,session_id=None,context=None):
             '有些能力available=false，若目标依赖这些能力须在计划中列出对应步骤并说明受阻，不可用草稿代替已发布或已生成媒体。'
             '真实发布必须人工审核；Leader没有批准权限。估算销量不是实测，GMV不是利润，TikTok展示库存不是实物库存。'
             '累计销量排序不能设置历史日期。GMV只支持1D/7D/30D，结束日按当前日期之前最近完整日选择；未知数据不填零。'
-            '跨市场订单和广告应拆为各自步骤，不把不同币种直接相加。计划执行中不会任意扩大目标或预算。'},
-            {'role':'user','content':json.dumps({'question':question,'current_utc':datetime.now(timezone.utc).isoformat(),'tools':reg.public(),'preferences':memory.preferences(workspace),'context':context or {}},ensure_ascii=False)}]
+            '跨市场订单和广告应拆为各自步骤，不把不同币种直接相加。计划执行中不会任意扩大目标或预算。'+ps.RULES},
+            {'role':'user','content':ps.data('planning_request_and_context',{'question':question,'current_utc':datetime.now(timezone.utc).isoformat(),'tools':reg.public(),'preferences':memory.preferences(workspace),'context':context or {}},limit=60000)}]
+        messages.append({'role':'user','content':ps.clean(question)})
         tool_schema=harness.Plan.model_json_schema()
         tool_schema['$defs']['Step']['required']=['id','agent','goal','tool','arguments','bindings','depends_on','success_criteria']
         functions=[{'type':'function','function':{'name':'submit_plan','description':'提交结构化任务计划或说明需要补充的信息。','parameters':tool_schema}}]
@@ -61,7 +63,7 @@ async def plan(workspace,question,budget=None,session_id=None,context=None):
             except Exception as exc:
                 spec=None
                 if attempt:break
-                messages.append({'role':'user','content':json.dumps({'previous_submission':harness.redact(response),'validation_error':harness.redact(str(exc))[:1500],'instruction':'以上为程序校验反馈，草稿未执行。修正后重新调用submit_plan。绑定字段仅在bindings中，引用必须列入depends_on。无需汇总步骤，最终由Leader汇总。'},ensure_ascii=False)[:20000]})
+                messages.append({'role':'user','content':ps.data('plan_validation_feedback',{'previous_submission':harness.redact(response),'validation_error':harness.redact(str(exc))[:1500],'note':'草稿未执行；修正后重新调用submit_plan，引用必须列入depends_on。'},limit=20000)})
         if spec is None:raise ExecutionError('Leader计划校验失败，未创建或执行业务任务；请补充更明确的目标')
         run=harness.create(workspace,question,spec,budget,session_id)
         run['usage'].update(model_calls=usage.calls,reported_tokens=usage.tokens,unreported_usage_calls=usage.missing)
