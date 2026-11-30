@@ -175,7 +175,7 @@ def validate_delivery(tool, data, workspace, conn=None):
         # Revisions require an explicit new execution; receipt recovery must not
         # pretend that vanished temporary state has been restored.
         raise ExecutionError('代码步骤的临时状态不能由交付物恢复，请修订并确认重新执行')
-    if tool=='files.read':
+    if tool in ('files.read','files.command'):
         from app import task_files
         try:task_files.get(workspace,data['file']['file_id'],conn)
         except (LookupError,KeyError):raise ExecutionError('读取依据的任务文件已不存在') from None

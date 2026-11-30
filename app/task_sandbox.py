@@ -129,28 +129,39 @@ class TaskSandbox:
     async def run(self,ctx,job,data,*,policy=None,gateway=None):
         if self.parked:raise s.SandboxError('TASK_SANDBOX_IDLE','任务处于等待状态，旧执行者不能继续调用')
         if self.busy:raise s.SandboxError('TASK_SANDBOX_BUSY','同一任务沙箱暂不支持并行执行')
-        if job not in ('pricing_v1','pricing_export_v1','api_gateway_v1','file_read_v1','code_execute_v1') or (job=='api_gateway_v1')!=(gateway is not None):
+        if job not in ('pricing_v1','pricing_export_v1','api_gateway_v1','file_read_v1','code_execute_v1','file_command_v1') or (job=='api_gateway_v1')!=(gateway is not None):
             raise s.SandboxError('UNKNOWN_JOB','未登记的任务沙箱操作')
+        if job=='code_execute_v1':
+            from app.code_authorization import require
+            require(ctx,{'runtime':data.get('runtime'),'source':data.get('source'),'file_ids':[i.get('file_id') for i in data.get('inputs',[])],'outputs':data.get('outputs')})
+        command_details={}
+        if job=='file_command_v1':
+            from sandbox import command_policy
+            try:
+                args=command_policy.validate(data['arguments'])
+                if len(data['inputs'])!=1 or data['inputs'][0]['file_id']!=args['file_id']:raise ValueError('File scope mismatch')
+                command_details={'command_policy':command_policy.VERSION,'command_argv':command_policy.argv(args,data['inputs'][0]['name'])}
+            except (KeyError,TypeError,ValueError):raise s.SandboxError('COMMAND_DENIED','命令、参数或路径不属于白名单') from None
         policy=policy or s.Policy()
         if any(getattr(policy,k)!=getattr(self.policy,k) for k in ('memory','nano_cpus','pids','tmp_bytes')):
             raise s.SandboxError('POLICY_MISMATCH','任务期间不可扩大或更换沙箱资源策略')
         request=json.dumps({'job':job,'data':data,'limits':asdict(self.policy)},ensure_ascii=False,separators=(',',':'),allow_nan=False).encode()+b'\n'
-        if len(request)>(8_000_000 if job in ('file_read_v1','code_execute_v1') else s.MAX_INPUT):raise s.SandboxError('INPUT_LIMIT','任务输入过大')
+        if len(request)>(8_000_000 if job in ('file_read_v1','code_execute_v1','file_command_v1') else s.MAX_INPUT):raise s.SandboxError('INPUT_LIMIT','任务输入过大')
         self.busy=True;key=self.key+':'+str(uuid4());started=time.monotonic();task=None;safe_upstream=False;diagnostic=None;watcher=None
         if gateway is not None:gateway.sandbox_id=self.key;gateway.call_id=key
         try:
             await self.ensure(ctx);await self.verify(running=True)
-            if job in ('file_read_v1','code_execute_v1'):self.require_runtime()
+            if job in ('file_read_v1','code_execute_v1','file_command_v1'):self.require_runtime()
             if gateway is not None:
                 # Issue the usable lifetime after cold start, before disclosing
                 # the one-use capability to this fixed worker process.
                 gateway.expires=min(time.monotonic()+60,gateway.scope.ctx['deadline_monotonic'])
             self.calls+=1
-            call_audit(ctx,key,self.key,status='running',job=job,input_checksum=hashlib.sha256(request).hexdigest())
+            call_audit(ctx,key,self.key,status='running',job=job,input_checksum=hashlib.sha256(request).hexdigest(),**command_details)
             s.audit(self.ctx,self.key,call_count=self.calls)
-            options={'gateway':gateway,'gateway_errors':True,'limit':2_100_000} if gateway else ({'limit':8_000_000} if job=='code_execute_v1' else {'limit':150_000} if job=='file_read_v1' else {})
+            options={'gateway':gateway,'gateway_errors':True,'limit':2_100_000} if gateway else ({'limit':8_000_000} if job=='code_execute_v1' else {'limit':150_000} if job in ('file_read_v1','file_command_v1') else {})
             task=asyncio.create_task(s.command(['exec','--interactive',self.container_id,'python','-I','-B','/opt/shop-sandbox/worker.py'],
-                input=request,timeout=min(40 if job=='code_execute_v1' else policy.timeout,max(.01,self.ctx['deadline_monotonic']-time.monotonic())),**options))
+                input=request,timeout=min(40 if job=='code_execute_v1' else 20 if job=='file_command_v1' else policy.timeout,max(.01,self.ctx['deadline_monotonic']-time.monotonic())),**options))
             from app import sandbox_resources as resources
             watcher=asyncio.create_task(resources.monitor_call(ctx,self.key,task))
             while not task.done():
@@ -171,7 +182,7 @@ class TaskSandbox:
                     raise gateway.error
                 raise s.SandboxError('STATE_UNKNOWN','无法确认失败的API执行进程已正常结束')
             if rc:
-                code={124:'TIMEOUT',125:'OUTPUT_LIMIT',126:'RESIDUAL_PROCESSES'}.get(rc,'JOB_FAILED') if job=='code_execute_v1' else 'JOB_FAILED'
+                code={124:'TIMEOUT',125:'OUTPUT_LIMIT',126:'RESIDUAL_PROCESSES'}.get(rc,'JOB_FAILED') if job in ('code_execute_v1','file_command_v1') else 'JOB_FAILED'
                 raise s.SandboxError(code,'任务中的工具执行失败')
             try:result=json.loads(out)
             except (ValueError,TypeError):raise s.SandboxError('INVALID_OUTPUT','工具输出不是有效JSON') from None

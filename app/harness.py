@@ -135,7 +135,7 @@ def create(workspace, question, plan, budget=None, session_id=None, file_ids=Non
     value = plan.model_dump()
     if redact(value) != value:raise ExecutionError('计划包含敏感字段，拒绝保存或执行')
     item = {'id': str(uuid4()), 'question': question, 'session_id': session_id, 'plan': value, 'plan_hash': digest(value), 'revision': 1,
-            'status': 'draft' if plan.steps else 'waiting_input', 'steps': {s.id: {'status': 'pending', 'attempts': 0} for s in plan.steps},
+            'code_permission':None, 'status': 'draft' if plan.steps else 'waiting_input', 'steps': {s.id: {'status': 'pending', 'attempts': 0} for s in plan.steps},
             'budget': (budget or Budget()).model_dump(), 'usage': {'model_calls': 0, 'tool_calls': 0, 'remote_calls': 0, 'reported_tokens': 0, 'unreported_usage_calls': 0},
             'active_seconds': 0, 'created_at': time.time(), 'updated_at': time.time(), 'events': [], 'lease_owner': None, 'lease_until': 0, 'approval': None}
     agent_state.initialize(item)
@@ -178,7 +178,7 @@ def revise(workspace, key, revision, plan, state_version=None):
                 states[step.id] = {**prior, 'reused_from_revision':revision};reused.append(step.id)
             else:
                 states[step.id] = {'status':'pending','attempts':0,'state_version':prior.get('state_version',0)+1,'execution_id':str(uuid4()),'attempt_id':None}
-        r.update(plan=value, plan_hash=digest(value), revision=revision+1, status='draft' if plan.steps else 'waiting_input', steps=states, approval=None)
+        r.update(plan=value, plan_hash=digest(value), revision=revision+1, status='draft' if plan.steps else 'waiting_input', steps=states, approval=None, code_permission=None)
         for field in ('final_delivery','finalization_status','pending_approval'):r.pop(field,None)
         timeline(r,'plan_revised',revision=r['revision'],reused_steps=reused)
         agent_state.save(conn,r,workspace)
@@ -195,6 +195,9 @@ def start(workspace, key, revision, state_version=None):
             return r
         if r['status'] not in ('draft', 'failed'):
             raise ExecutionError('当前状态不能开始；缺资料请先修改计划，待审核请审批')
+        if any(s['tool']=='sandbox.execute' and r['steps'][s['id']]['status']!='completed' for s in r['plan']['steps']):
+            from app.code_authorization import require_run
+            require_run(r)
         for spec in Plan.model_validate(r['plan']).steps:
             state=r['steps'][spec.id]
             if state.get('external_started') and state['status']!='completed':
@@ -369,6 +372,11 @@ async def gateway(scope, step, args):
     receipt_id=call_key(r,step,args,tool)
     with store.db(write=True) as conn:
         current=scope.assert_current(conn)
+        if tool.name=='sandbox.execute':
+            from app.code_authorization import require,CodePermissionError
+            try:require({'workspace':scope.workspace,'run_id':scope.key,'step_id':step.id,'assert_current':scope.assert_current},args,conn)
+            except CodePermissionError as exc:
+                return {'status':'waiting_input','data':{'requires_code_authorization':True},'data_verified':False,'summary':str(exc),'evidence':[]}
         receipt=store.get(receipt_id,'agent_call',scope.workspace,conn)
         if receipt and receipt['status']=='completed':
             loaded=agent_artifacts.load(receipt['result'],scope.workspace,conn)

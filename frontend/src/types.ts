@@ -14,6 +14,8 @@ export type Run = {
   id: string;
   revision: number;
   state_version: number;
+  plan_hash?: string;
+  code_permission?: {approved:boolean;revision:number;plan_hash:string;actor?:string;at?:number} | null;
   archived?: boolean;
   requires_reconciliation?: boolean;
   sandbox_attention?: string;

@@ -4,7 +4,7 @@ from pydantic import Field
 from typing import Annotated
 from uuid import UUID
 from fastapi.responses import Response
-from app import task_files
+from app import task_files,code_authorization
 from app import harness, leader, store, model, agent_artifacts
 from app.tool_registry import ExecutionError
 
@@ -32,6 +32,10 @@ class Revise(Revision):
 
 class Approval(Revision):
     approved: bool
+
+
+class CodeAuthorization(Revision):
+    approved: bool = Field(strict=True)
 
 
 def router(scope):
@@ -103,6 +107,11 @@ def router(scope):
     @r.post('/api/operations/{key}/approval',status_code=202)
     def approve(key:str,body:Approval,workspace=Depends(scope)):
         try:return harness.approve(workspace,key,body.revision,body.approved,body.state_version)
+        except LookupError as e:raise HTTPException(404,str(e))
+        except ExecutionError as e:raise HTTPException(409,str(e))
+    @r.post('/api/operations/{key}/code-authorization')
+    def code_grant(key:str,body:CodeAuthorization,workspace=Depends(scope)):
+        try:return code_authorization.set_grant(workspace,key,body.revision,body.state_version,body.approved)
         except LookupError as e:raise HTTPException(404,str(e))
         except ExecutionError as e:raise HTTPException(409,str(e))
     @r.post('/api/operations/{key}/resume',status_code=202)

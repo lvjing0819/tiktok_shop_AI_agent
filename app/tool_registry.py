@@ -26,13 +26,14 @@ class Tool:
     def __post_init__(self):
         Draft202012Validator.check_schema(self.schema)
         if self.output_schema:Draft202012Validator.check_schema(self.output_schema)
-        jobs={'trusted_service':None,'service_with_sandbox':'pricing_v1','service_with_api_sandbox':'api_gateway_v1','sandbox_file':'file_read_v1','sandbox_code':'code_execute_v1'}
+        jobs={'trusted_service':None,'service_with_sandbox':'pricing_v1','service_with_api_sandbox':'api_gateway_v1','sandbox_file':'file_read_v1','sandbox_code':'code_execute_v1','sandbox_command':'file_command_v1'}
         if self.execution not in jobs or self.sandbox_job!=jobs[self.execution]:raise ValueError('Invalid execution policy')
         if self.effect not in ('read', 'draft', 'external_write'):
             raise ValueError('Unknown tool effect')
 
     def public(self):
         return {**{k: getattr(self, k) for k in ('name', 'description', 'agents', 'schema', 'effect', 'timeout_seconds', 'available', 'version', 'output_schema', 'execution', 'sandbox_job')},
+                'requires_code_authorization':self.execution=='sandbox_code',
                 'sandbox_granularity':'task' if self.sandbox_job else None}
 
 

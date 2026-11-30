@@ -15,9 +15,9 @@ from app.tool_registry import ExecutionError
 from app.sandbox_failure import safe_text, diagnostics
 
 PROJECT='tiktok-shop-agent-sandbox-v1-'+hashlib.sha256(str(Path(__file__).resolve().parents[1]).encode()).hexdigest()[:12]
-IMAGE_VERSION='v6'
-IMAGE_TAG='tiktok-shop-agent-sandbox:v6'
-POLICY_VERSION='task-code-v6'
+IMAGE_VERSION='v7'
+IMAGE_TAG='tiktok-shop-agent-sandbox:v7'
+POLICY_VERSION='allowlist-task-code-v7'
 MAX_INPUT=65536
 MAX_OUTPUT=32768
 

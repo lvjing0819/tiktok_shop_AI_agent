@@ -1,3 +1,4 @@
+import CodeAuthorization, { hasCodeGrant } from './CodeAuthorization';
 import { TaskFileList, uploadTaskFiles } from './TaskFiles';
 import { MetricHelp } from "./MetricGuide";
 import { useEffect, useState } from "react";
@@ -509,6 +510,7 @@ export default function OperationsPanel({
               );
             })}
           </div>
+          <CodeAuthorization key={active.id+':'+active.revision} run={active} busy={busy} onGrant={approved=>act(async()=>setActive(await api('/operations/'+active.id+'/code-authorization',{revision:active.revision,state_version:active.state_version,approved})))}/>
           {active.status === "waiting_approval" && (
             <section className="approval-panel">
               <h3>确认当前版本操作</h3>
@@ -556,11 +558,11 @@ export default function OperationsPanel({
             <div className="task-action-bar">
               <p>
                 {active.status === "draft"
-                  ? "确认计划后再开始执行。"
+                  ? (active.plan.steps.some(s=>s.tool==='sandbox.execute') && !hasCodeGrant(active) ? "请先核对代码并单独授权本计划，再开始执行。" : "确认计划后再开始执行。")
                   : "已完成步骤会保留，未知结果的外部操作不会盲目重试。"}
               </p>
               <button
-                disabled={busy}
+                disabled={busy || (active.plan.steps.some(s=>s.tool==='sandbox.execute' && active.steps?.[s.id]?.status!=='completed') && !hasCodeGrant(active))}
                 onClick={() =>
                   act(async () =>
                     setActive(
@@ -585,7 +587,7 @@ export default function OperationsPanel({
           }}>停止任务</button>}
           {active.requires_reconciliation && <p className="error">停止前已有外部操作尝试，平台实际结果仍需核对。</p>}
           {active.sandbox_attention && <p className="error">执行环境需要处理：{active.sandbox_attention}</p>}
-          {active.plan.steps.some(step=>tools.some(tool=>tool.name===step.tool && ['service_with_sandbox','service_with_api_sandbox','sandbox_file','sandbox_code'].includes(tool.execution ?? ''))) && <details>
+          {active.plan.steps.some(step=>tools.some(tool=>tool.name===step.tool && ['service_with_sandbox','service_with_api_sandbox','sandbox_file','sandbox_code','sandbox_command'].includes(tool.execution ?? ''))) && <details>
             <summary>沙箱执行记录</summary>
             <button className="secondary" disabled={busy} onClick={()=>act(async()=>setSandboxRuns(await api("/operations/"+active.id+"/sandboxes")))}>刷新沙箱记录</button>
             {sandboxRuns && (sandboxRuns.length ? sandboxRuns.map(item=><div key={item.id}>

@@ -17,7 +17,7 @@ async function render(t,overrides={}) {
  const old=new Map(keys.map(k=>[k,Object.getOwnPropertyDescriptor(globalThis,k)]));
  for(const [key,value] of Object.entries({window:dom.window,document:dom.window.document,HTMLElement:dom.window.HTMLElement,Element:dom.window.Element,Node:dom.window.Node,MouseEvent:dom.window.MouseEvent,navigator:dom.window.navigator,confirm:()=>true,IS_REACT_ACT_ENVIRONMENT:true,setInterval:callback=>{poll=callback;return 0;},clearInterval:()=>{}}))Object.defineProperty(globalThis,key,{value,writable:true,configurable:true});
  const React=require('react'),{createRoot}=require('react-dom/client'),{default:Panel}=require('../src/OperationsPanel.tsx');
- const logs=[];let run={id:'r1',revision:2,state_version:9,question:'Prepare content',status:'waiting_input',created_at:1,plan:{title:'Task',steps:[{id:'s1',agent:'content',goal:'Copy',tool:'content.draft',arguments:{},bindings:{},depends_on:[],success_criteria:'Draft'}]},steps:{s1:{status:'completed',result:{status:'completed',summary:'Draft ready',artifact_ref:{id:'a1',version:1,checksum:'hash'}}}},usage:{model_calls:1,tool_calls:1,remote_calls:0,reported_tokens:10},...runOverrides};
+ const logs=[];let run={id:'r1',revision:2,state_version:9,plan_hash:'hash-r2',question:'Prepare content',status:'waiting_input',created_at:1,plan:{title:'Task',steps:[{id:'s1',agent:'content',goal:'Copy',tool:'content.draft',arguments:{},bindings:{},depends_on:[],success_criteria:'Draft'}]},steps:{s1:{status:'completed',result:{status:'completed',summary:'Draft ready',artifact_ref:{id:'a1',version:1,checksum:'hash'}}}},usage:{model_calls:1,tool_calls:1,remote_calls:0,reported_tokens:10},...runOverrides};
  let file={id:"file",name:"pricing.json",revision:5,pinned:true,state:"available"};
  const api=async(path,body)=>{
   logs.push({path,body:body?JSON.parse(JSON.stringify(body)):body});
@@ -32,6 +32,8 @@ async function render(t,overrides={}) {
   if(path==='/operations/r1/sandboxes')return sandboxRecords;
   if(path==='/operations/r1')return run;
   if(path.endsWith('/result'))return {summary:'Draft ready',data:{title:'Actual saved title'},evidence:[]};
+  if(path.endsWith('/code-authorization'))return run={...run,state_version:run.state_version+1,code_permission:{approved:body.approved,revision:run.revision,plan_hash:run.plan_hash,actor:'owner'}};
+  if(path.endsWith('/start'))return run={...run,status:'queued',state_version:run.state_version+1};
   if(path.endsWith('/resume'))return run={...run,status:'queued',state_version:10};
   if(path.endsWith('/cancel'))return run={...run,status:'cancelled',state_version:10};
   throw Error('Unexpected request '+path);
@@ -40,7 +42,8 @@ async function render(t,overrides={}) {
  await React.act(async()=>{root.render(React.createElement(Panel,{api,initialRunId:'r1'}));});
  t.after(async()=>{await React.act(async()=>root.unmount());dom.window.close();for(const key of keys){const descriptor=old.get(key);if(descriptor)Object.defineProperty(globalThis,key,descriptor);else delete globalThis[key];}});
  const click=async(text)=>{const button=[...dom.window.document.querySelectorAll('button')].find(b=>b.textContent.includes(text));assert.ok(button,'missing button '+text);await React.act(async()=>button.click());};
- return {document:dom.window.document,logs,click,refresh:async changes=>{run={...run,...changes};await React.act(async()=>poll());}};
+ const consent=async()=>{const checkbox=dom.window.document.querySelector('.approval-panel input[type=checkbox]');assert.ok(checkbox);await React.act(async()=>checkbox.click());};
+ return {document:dom.window.document,logs,click,consent,refresh:async changes=>{run={...run,...changes};await React.act(async()=>poll());}};
 }
 
 test('task result bodies are fetched only when requested',async t=>{
@@ -133,4 +136,27 @@ test('code is visible before execution and new code tools expose execution recor
  assert.match(document.body.textContent,/print\(2 \+ 3\)/);
  assert.match(document.body.textContent,/沙箱执行记录/);
  assert.ok(document.body.textContent.includes('确认并开始执行'));
+});
+
+
+test('general code needs separate consent and starts with the version returned by the grant',async t=>{
+ const codePlan={title:'Calculation',steps:[{id:'s1',agent:'product',goal:'Calculate',tool:'sandbox.execute',arguments:{runtime:'python',source:'print(5)',file_ids:[],outputs:[]},bindings:{},depends_on:[],success_criteria:'Total'}]};
+ const {document,logs,click,consent}=await render(t,{status:'draft',steps:{s1:{status:'pending'}},plan:codePlan});
+ const button=text=>[...document.querySelectorAll('button')].find(b=>b.textContent.includes(text));
+ assert.ok(button('确认并开始执行').disabled);
+ assert.ok(button('授权本计划的通用代码执行').disabled);
+ await consent();await click('授权本计划的通用代码执行');
+ assert.deepEqual(logs.find(l=>l.path.endsWith('/code-authorization')).body,{revision:2,state_version:9,approved:true});
+ assert.ok(!button('确认并开始执行').disabled);
+ await click('确认并开始执行');
+ assert.deepEqual(logs.find(l=>l.path.endsWith('/start')).body,{revision:2,state_version:10});
+});
+
+test('a changed plan clears displayed code consent and requires another owner grant',async t=>{
+ const {document,refresh}=await render(t,{status:'draft',steps:{s1:{status:'pending'}},code_permission:{approved:true,revision:2,plan_hash:'hash-r2',actor:'owner'},plan:{title:'Calculation',steps:[{id:'s1',agent:'product',goal:'Calculate',tool:'sandbox.execute',arguments:{runtime:'python',source:'print(5)'},bindings:{},depends_on:[],success_criteria:'Total'}]}});
+ assert.match(document.body.textContent,/当前计划版本已单独授权/);
+ await refresh({revision:3,state_version:10,plan_hash:'hash-r3',code_permission:null});
+ const grant=[...document.querySelectorAll('button')].find(b=>b.textContent.includes('授权本计划的通用代码执行'));
+ assert.ok(grant.disabled);
+ assert.equal(document.querySelector('.approval-panel input[type=checkbox]').checked,false);
 });

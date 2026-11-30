@@ -10,7 +10,7 @@ from uuid import uuid4
 import pytest
 from cryptography.fernet import Fernet
 from fastapi.testclient import TestClient
-from app import task_files as f, sandbox as s, store, harness as h, local_tools, leader, model
+from app import task_files as f, sandbox as s, store, harness as h, local_tools, leader, model, code_authorization
 from app.task_sandbox import task_scope
 from app.tool_registry import ExecutionError
 from app.main import app
@@ -32,6 +32,13 @@ def upload(name='orders.csv',body=b'sku,quantity\na,2\nb,3\n',**kw):return f.sav
 
 def plan(file_ids=None):
     return h.create('default','分析文件',h.Plan(title='附件计算',steps=[h.Step(id='one',agent='product',goal='读取',tool='files.read',arguments={'file_id':file_ids[0] if file_ids else 'unused'},success_criteria='完成')]),file_ids=file_ids)
+
+
+def code_plan(args,file_ids=None):
+    items=args if isinstance(args,list) else [args]
+    steps=[h.Step(id='code'+str(i+1),agent='product',goal='测试代码',tool='sandbox.execute',arguments=item,success_criteria='完成') for i,item in enumerate(items)]
+    r=h.create('default','明确授权测试代码',h.Plan(title='代码测试',steps=steps),file_ids=file_ids)
+    return code_authorization.set_grant('default',r['id'],r['revision'],r['state_version'],True)
 
 
 def context(run,step='one',**kw):
@@ -140,11 +147,13 @@ def test_no_task_means_no_host_fallback():
 
 
 def test_runtime_unavailable_stops_without_executing_host_code(monkeypatch,tmp_path):
-    r=plan();ctx=context(r);target=tmp_path/'must-not-exist'
+    target=tmp_path/'must-not-exist'
+    args={'runtime':'python','source':f'open({str(target)!r},"w").write("bad")','file_ids':[],'outputs':[]}
+    r=code_plan(args);ctx=context(r,'code1')
     async def unavailable(*a,**kw):raise FileNotFoundError()
     monkeypatch.setattr(s,'command',unavailable)
     async def work():
-        async with task_scope(ctx):await local_tools.execute(ctx,{'runtime':'python','source':f'open({str(target)!r},"w").write("bad")','file_ids':[],'outputs':[]})
+        async with task_scope(ctx):await local_tools.execute(ctx,args)
     with pytest.raises(s.SandboxError):asyncio.run(work())
     assert not target.exists()
 
@@ -161,11 +170,12 @@ def test_reuse_task_container_for_read_and_execute_mocked_contract(engine,monkey
                 return 0,json.dumps({'protocol':1,'job':request['job'],'data':data,'usage':{'cpu_seconds':.01,'peak_rss_kib':8000}}).encode(),b''
         return await original(args,**kw)
     monkeypatch.setattr(s,'command',command)
-    a=upload();r=plan([a['id']]);ctx=context(r)
+    a=upload();args={'runtime':'python','source':'print(5)','file_ids':[a['id']],'outputs':['report.csv']}
+    r=code_plan(args,[a['id']]);ctx=context(r,'code1')
     async def work():
         async with task_scope(ctx) as root:
             read=await local_tools.read(ctx,{'file_id':a['id']});assert read['data']['text']=='sku,quantity'
-            result=await local_tools.execute(ctx,{'runtime':'python','source':'print(5)','file_ids':[a['id']],'outputs':['report.csv']})
+            result=await local_tools.execute(ctx,args)
             assert root.runtime_state_required and result['data']['file_refs'][0]['name']=='report.csv'
             assert 'content_b64' not in json.dumps(result)
     asyncio.run(work())
@@ -188,18 +198,21 @@ def test_leader_gets_metadata_only_then_binds_files(monkeypatch):
 
 @pytest.mark.skipif(os.getenv('RUN_DOCKER_SANDBOX_TESTS')!='1',reason='Real Docker required; mocked tests do not prove code isolation')
 def test_real_shell_python_files_network_and_timeout():
-    a=upload();r=plan([a['id']]);ctx=context(r)
+    a=upload()
+    source='import csv\nrows=list(csv.DictReader(open("inputs/'+a['id']+'.csv")))\nprint(sum(int(r["quantity"]) for r in rows))\nopen("outputs/result.txt","w").write("5")'
+    checks='import os,socket\nassert not os.path.exists("/var/run/docker.sock")\nassert not os.path.exists("/app/.env")\nassert "DASHSCOPE_API_KEY" not in os.environ\ntry: open("/proc/1/mem","rb")\nexcept PermissionError: pass\nelse: raise RuntimeError("supervisor memory leaked")\ns=socket.socket();s.settimeout(.2)\ntry: s.connect(("1.1.1.1",443))\nexcept OSError: pass\nelse: raise RuntimeError("network leaked")'
+    args=[{'runtime':'python','source':source,'file_ids':[a['id']],'outputs':['result.txt']},
+          {'runtime':'shell','source':'cat outputs/result.txt','file_ids':[],'outputs':[]},
+          {'runtime':'python','source':checks,'file_ids':[],'outputs':[]},
+          {'runtime':'python','source':'while True: pass','file_ids':[],'outputs':[]}]
+    r=code_plan(args,[a['id']]);ctx=context(r,'code1')
     async def work():
         async with task_scope(ctx) as root:
             await local_tools.read(ctx,{'file_id':a['id']})
-            source='import csv\nrows=list(csv.DictReader(open("inputs/'+a['id']+'.csv")))\nprint(sum(int(r["quantity"]) for r in rows))\nopen("outputs/result.txt","w").write("5")'
-            result=await local_tools.execute(ctx,{'runtime':'python','source':source,'file_ids':[a['id']],'outputs':['result.txt']})
-            assert result['data']['stdout']=='5\n'
-            result=await local_tools.execute(ctx,{'runtime':'shell','source':'cat outputs/result.txt','file_ids':[],'outputs':[]})
-            assert result['data']['stdout']=='5' and root.calls==3
-            checks='import os,socket\nassert not os.path.exists("/var/run/docker.sock")\nassert not os.path.exists("/app/.env")\nassert "DASHSCOPE_API_KEY" not in os.environ\ntry: open("/proc/1/mem","rb")\nexcept PermissionError: pass\nelse: raise RuntimeError("supervisor memory leaked")\ns=socket.socket();s.settimeout(.2)\ntry: s.connect(("1.1.1.1",443))\nexcept OSError: pass\nelse: raise RuntimeError("network leaked")'
-            await local_tools.execute(ctx,{'runtime':'python','source':checks,'file_ids':[],'outputs':[]})
-            with pytest.raises(s.SandboxError):await local_tools.execute(ctx,{'runtime':'python','source':'while True: pass','file_ids':[],'outputs':[]})
+            result=await local_tools.execute(ctx,args[0]);assert result['data']['stdout']=='5\n'
+            result=await local_tools.execute(context(r,'code2'),args[1]);assert result['data']['stdout']=='5' and root.calls==3
+            await local_tools.execute(context(r,'code3'),args[2])
+            with pytest.raises(s.SandboxError):await local_tools.execute(context(r,'code4'),args[3])
     asyncio.run(work())
 
 
@@ -250,9 +263,11 @@ def test_code_limits_return_structured_errors_and_stop_container(engine,monkeypa
             assert kw['timeout']<=40
             return rc,b'',b'Task code limit or process cleanup failure'
         return await original(args,**kw)
-    monkeypatch.setattr(s,'command',command);r=plan();ctx=context(r)
+    monkeypatch.setattr(s,'command',command)
+    args={'runtime':'python','source':'print(1)','file_ids':[],'outputs':[]}
+    r=code_plan(args);ctx=context(r,'code1')
     async def work():
-        async with task_scope(ctx):await local_tools.execute(ctx,{'runtime':'python','source':'print(1)','file_ids':[],'outputs':[]})
+        async with task_scope(ctx):await local_tools.execute(ctx,args)
     with pytest.raises(s.SandboxError) as failure:asyncio.run(work())
     assert failure.value.observation['code']==code and failure.value.observation['stopped_confirmed']
     assert failure.value.observation['automatic_retry'] is False and engine[0]['container'] is None
