@@ -16,7 +16,7 @@
 - **库存看板**：大陆仓和海外仓共用实物库存账；内部商品/SKU、人工盘点、订单占用、防重复扣减、在途调拨、人工定价规则。TikTok 展示库存不会被当成实物。
 - **订单看板**：真实订单去重入库，手动按日期同步；可开启每店铺定时同步，显示范围、时间和完整性。
 - **财务看板**：按币种展示金额和已知成本订单的贡献估算；成本缺失保持利润未知。净结算额目前人工核对，尚无结算API。
-- **内容/商品草案**：内容 Agent 生成文案、图片需求、视频脚本；商品 Agent 按实物库存和人工规则准备上架草案。**真实图片/视频、商品发布、广告修改、仓库API均未接入。**
+- **内容/商品草案**：内容 Agent 生成文案、图片需求、视频脚本；通过本机即梦 Canvas CLI 生成图片或视频并查询进度。商品 Agent 按实物库存和人工规则准备上架草案。商品发布、生成素材自动上传 TikTok Shop、广告修改、仓库API均未接入。
 
 架构图、职责、循环、接口和准确边界见 [v0.8 架构与使用说明](docs/architecture-v08.md)。本次是可运行的业务基础版本，完整选品—素材—发布—投放闭环还需后续适配。
 
@@ -39,6 +39,8 @@ sh start.sh
 ```
 
 首次安装依赖并构建页面，随后一起启动 API 与后台进程，访问 http://127.0.0.1:8000 。默认 SQLite、离线演示；按 Ctrl-C 关闭两个进程。百炼模式需先编辑本机 `.env`。
+
+如默认端口被占用，可在停止旧服务后使用 `API_PORT=8001 ./.venv/bin/python -m scripts.run` 在8001端口启动API与后台进程。
 
 ## 分别启动（开发，SQLite）
 
@@ -84,6 +86,14 @@ BAILIAN_MODEL=qwen-plus
 
 默认 `MODEL_MODE=demo` 离线运行，不调用真实模型。界面始终标识演示模式。
 官方参考：https://help.aliyun.com/en/model-studio/qwen-api-via-openai-chat-completions
+
+## 内容 Agent 使用即梦 CLI
+
+内容 Agent 的 `media.generate` 通过固定参数调用本机已安装的 `dreamina-canvas`，不提供通用 shell。图片明确选择 Seedream，视频明确选择 Seedance；根据即梦账号会员状态默认使用 Seedream 5.5/Seedance 2.5（会员）或 Seedream 5.0 Lite/Seedance 1.0 Fast（非会员）。首次生成前，在 macOS 终端以运行 API 与 worker 的同一用户完成 `dreamina-canvas auth login`，并重启 API 与 worker。默认 CLI 路径为 `/Users/mac/.local/bin/dreamina-canvas`；安装位置不同可在本机 `.env` 设置 `DREAMINA_CANVAS_CLI`，可选 `DREAMINA_CANVAS_PROFILE` 与 `DREAMINA_CANVAS_REGION` 见 `.env.example`。
+
+Leader 可以先调用 `content.product_concept`，在尚无内部商品 ID 时，根据用户明确提供的商品事实生成待审核商品标题、详情草稿与图片提示词；已有商品时仍可用 `content.draft`。随后通过只读 `media.preflight` 检查实际 API/worker 进程能否读取即梦账号和会员状态；预检不创建画布/节点、不提交生成、不消耗积分。检查失败或模型选择状态未知时必须停止。实际生成需审批 Harness 计划，并由用户明确给出本次最高积分上限；CLI 返回“待积分批准”时，Agent 保存原画布、节点与提交编号，获批后续跑原任务。`media.status` 只查询已有提交，不会重新生成。调用被受理不等于素材完成；当前一次生成一张图片或一条 5 秒竖版视频，图片可按草稿中的 `asset_index` 逐张生成。CLI 与本机凭据不可用时会明确失败，不会伪称成功。
+
+这项接入仅负责生成和状态查询；独立商品概念草稿还不是 TikTok Shop 店铺商品草稿。目前不会自动把生成结果上传到 TikTok Shop 商品图或发布视频，也未覆盖即梦 Skill 中的参考素材、编辑、音频和时间线功能。
 
 ## PostgreSQL
 
@@ -278,6 +288,10 @@ Agent的Shop／Ads／Social只读API查询通过容器内请求代理与私有�
 ### 任务附件与Shell/Python（v18）
 
 任务中心支持上传UTF-8 TXT/CSV/JSON/Markdown，在同一任务容器内读取文件、执行标准库Python或Shell并下载加密保存的正式产物。文件内容及执行输出交给百炼需显式勾选授权；代码在计划中展示，确认后执行。不扫描本机目录，不开放宿主终端或直接联网。需构建v6镜像并重启API/worker；本机Docker尚未可用，真实隔离仍待验收。文件保留、等待恢复限制与操作步骤见[任务文件与代码工具](docs/task-files-code-v18.md)。
+
+### 依赖审计
+
+提供Python/npm锁文件及沙箱镜像的已知漏洞检查，区分通过、发现漏洞与未完成，不自动修复或升级。包含PR/main/标签与每周扫描的GitHub Actions配置，需上传仓库并启用Actions后生效。当前本机真实扫描受网络与工具限制未完成。使用、检查规则与供应链边界见[依赖审计说明](docs/dependency-audit.md)。
 
 ### 受控命令与独立代码授权（v19）
 

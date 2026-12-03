@@ -362,11 +362,22 @@ def call_key(run,step,args,tool):
 
 
 async def gateway(scope, step, args):
+    from app.sandbox import SandboxError
     tool=registry().get(step.tool,step.agent)
+    def invalid_delivery(message):
+        error=SandboxError('INVALID_OUTPUT',message,stopped=True)
+        error.observation['external_effect']=('read_only_requests_possible' if tool.effect=='read'
+                                               else 'unknown' if tool.effect=='external_write' else 'none')
+        return error
     try:Draft202012Validator(tool.schema).validate(args)
-    except Exception:raise ExecutionError('工具参数与声明不符，停止执行') from None
+    except Exception:
+        from app.sandbox import SandboxError
+        raise SandboxError('INVALID_ARGUMENTS','工具参数与声明不符，停止执行',stopped=True) from None
     if not tool.available:
-        return {'status':'blocked','data':{},'data_verified':False,'summary':tool.description,'evidence':[]}
+        from app.sandbox_failure import handle
+        return await handle({'code':'TOOL_UNAVAILABLE','message':tool.description,
+                             'stopped_confirmed':True,'external_effect':'none'},
+                            goal=step.goal,effect=tool.effect)
     r=get(scope.key,scope.workspace)
     binding_hash=digest([r['plan_hash'],step.id,tool.name,tool.version,args])
     receipt_id=call_key(r,step,args,tool)
@@ -408,12 +419,12 @@ async def gateway(scope, step, args):
                 with execution(context,tool.name,args):result=await tool.handler(context,args)
             else:result=await tool.handler(context,args)
         if not isinstance(result,dict) or result.get('status') not in ('completed','waiting_input','blocked') or not isinstance(result.get('data'),dict):
-            raise ExecutionError('工具返回未满足结果契约')
+            raise invalid_delivery('工具返回未满足结果契约')
         if tool.output_schema and result['status']=='completed':
             try:Draft202012Validator(tool.output_schema).validate(result['data'])
-            except Exception:raise ExecutionError('工具交付物字段与声明不符') from None
+            except Exception:raise invalid_delivery('工具交付物字段与声明不符') from None
         if not isinstance(result.get('summary',''),str) or not isinstance(result.get('evidence',[]),list) or type(result.get('data_verified',False)) is not bool:
-            raise ExecutionError('工具结果摘要、来源或验证状态格式无效')
+            raise invalid_delivery('工具结果摘要、来源或验证状态格式无效')
         result=redact(result)
         result['result_schema_version']=tool.version
         with store.db(write=True) as conn:
@@ -428,20 +439,37 @@ async def gateway(scope, step, args):
         trace.update(status='failed',ended_at=time.time(),duration_ms=round((time.time()-at)*1000),error=str(exc) if isinstance(exc,(ExecutionError,model.ModelError)) else '工具执行失败，请查看对应服务与数据源状态')
         from app.sandbox import SandboxError
         if isinstance(exc,SandboxError):trace['observation']=exc.observation
+        from app.shop_api import ShopError
+        from app.mcp_connection import MCPError
+        if isinstance(exc,(ShopError,MCPError)):
+            from app.failure_policy import upstream_observation
+            trace['observation']=upstream_observation(exc,effect=tool.effect)
         with store.db(write=True) as conn:
             store.put(conn,'tool_trace',trace,scope.workspace)
-        if isinstance(exc,(ExecutionError,model.ModelError)):raise
-        if isinstance(exc,TimeoutError):raise ExecutionError('工具执行超时，已停止本轮') from None
+        if isinstance(exc,(ExecutionError,model.ModelError,ShopError,MCPError)):raise
+        if isinstance(exc,TimeoutError):raise SandboxError('TIMEOUT','工具执行超时，需确认执行状态') from None
         raise ExecutionError('业务工具执行失败；未用模拟结果替代') from None
 
 
 async def run_role(scope, step, args):
     """A bounded observe/revise loop; no hidden reasoning is recorded."""
     from app.sandbox import SandboxError
+    from app.shop_api import ShopError
+    from app.mcp_connection import MCPError
     try:result=await gateway(scope,step,args)
     except SandboxError as exc:
         from app.sandbox_failure import handle
         return await handle(exc.observation,goal=step.goal,effect=registry().get(step.tool,step.agent).effect)
+    except (ShopError,MCPError) as exc:
+        from app.sandbox_failure import handle
+        from app.failure_policy import upstream_observation
+        effect=registry().get(step.tool,step.agent).effect
+        return await handle(upstream_observation(exc,effect=effect),goal=step.goal,effect=effect)
+    except ExecutionError as exc:
+        if not getattr(exc,'failure_code',None):raise
+        from app.sandbox_failure import handle
+        return await handle({'code':exc.failure_code,'message':str(exc),'stopped_confirmed':True,
+                             'external_effect':'none'},goal=step.goal,effect='unknown')
     if result['status']!='completed':return result
     if step.agent == 'ads' or step.tool == 'social.analyze':
         return result  # Existing specialist already has its own six-call loop.

@@ -12,4 +12,6 @@ dist/
 
 .sandbox-files/
 
+audit-reports/
+
 .audit-integrity/

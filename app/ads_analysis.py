@@ -152,7 +152,7 @@ async def analyze(
                 name = function.get("name")
                 tool = by_name.get(name)
                 if not tool or not ads_mcp.permitted(tool):
-                    raise ads_mcp.AdsError("模型请求了未授权或非只读工具，已停止分析")
+                    raise ads_mcp.AdsError("模型请求了未授权或非只读工具，已停止分析",failure_code='PERMISSION_DENIED')
                 try:
                     args = json.loads(function.get("arguments", "{}"))
                     if not isinstance(args, dict):
@@ -164,7 +164,7 @@ async def analyze(
                     raise
                 except Exception:
                     raise ads_mcp.AdsError(
-                        "模型生成的工具参数不符合官方定义，请缩小问题后重试"
+                        "模型生成的工具参数不符合官方定义，请缩小问题后重试",failure_code='INVALID_ARGUMENTS'
                     ) from None
                 if api_scope.get() is None:execution_context.remote_call("ads:" + name)
                 result = (await mcp.call_tool(name, args)).model_dump(
@@ -172,7 +172,7 @@ async def analyze(
                 )
                 serialized = json.dumps(result, ensure_ascii=False)
                 if len(serialized.encode()) > 2_000_000:
-                    raise ads_mcp.AdsError("工具返回数据过大，请缩小查询范围")
+                    raise ads_mcp.AdsError("工具返回数据过大，请缩小查询范围",failure_code='OUTPUT_LIMIT')
                 eid = "E" + str(len(evidence) + 1)
                 item = {
                     "evidence_id": eid,

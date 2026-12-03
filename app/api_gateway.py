@@ -18,7 +18,7 @@ import time
 from uuid import uuid4
 from jsonschema import Draft202012Validator
 from app import adaptive_timeout as adaptive
-from app import sandbox, execution_context, prompt_security as ps
+from app import sandbox, execution_context, prompt_security as ps, failure_policy as failures
 from app.tool_registry import ExecutionError
 
 active = ContextVar('agent_api_gateway', default=None)
@@ -67,6 +67,7 @@ class Scope:
         self.arguments = json.loads(encoded(arguments))
         self.arguments_hash=hashlib.sha256(encoded(self.arguments)).hexdigest()
         self.calls, self.bytes, self.open = 0, 0, True
+        self.effect = 'read'  # Every adapter admitted by TOOLS is reviewed read-only.
         self.account = str(arguments.get('advertiser_id', ''))
         self._selected_account=self.account
         self.service = TOOLS[tool]
@@ -165,10 +166,34 @@ class Grant:
         self.used = True  # Consume before await; upstream failures are not replayable.
         self.audit('allowed')
         token = active.set(None)  # Trusted adapter cannot recursively re-enter this gateway.
-        network_started=time.monotonic();deadline=None
+        network_started=time.monotonic();deadline=None;retries=0
         try:
+            # Retry only this exact reviewed request, never the specialist/model
+            # loop or container creation. Capability frames remain single-use.
             deadline = self.freeze_timeout()
-            async with asyncio.timeout_at(deadline): value = await self.timed_perform()
+            retries = 0
+            async with asyncio.timeout_at(deadline):
+                while True:
+                    await self.scope.current()
+                    try:
+                        value = await self.timed_perform()
+                        break
+                    except Exception as exc:
+                        error = failures.exception_data(exc)
+                        exc.recovery_attempts = retries
+                        if not failures.automatic_retry(error, effect=self.scope.effect):
+                            raise
+                        delay = failures.backoff(retries, error)
+                        if (retries >= failures.MAX_RETRIES or delay+1 >= deadline-time.monotonic()
+                                or self.scope.calls >= MAX_CALLS
+                                or not failures.reserve_retry(self.scope)):
+                            raise
+                        self.audit('retry_wait', reason=error['code'], retry_number=retries+1,
+                                   delay_seconds=round(delay,3))
+                        await asyncio.sleep(delay)
+                        await self.scope.current()  # Recheck cancellation/lease/version after waiting.
+                        self.scope.calls += 1
+                        retries += 1
             await self.scope.current()
             raw = check_result(value, self.sensitive)
             if self.scope.bytes + len(raw) > MAX_TOTAL:
@@ -181,8 +206,19 @@ class Grant:
             self.response = value
             return {'protocol':1, 'kind':'gateway_response', 'data':value}
         except Exception as exc:
-            self.error = exc
+            import httpx
+            if isinstance(exc,(httpx.HTTPError,TimeoutError)):
+                # Preserve safe typed metadata, not the HTTP request/URL.
+                info=failures.exception_data(exc)
+                from app.mcp_connection import MCPError
+                from app.shop_api import ShopError
+                error=(ShopError if self.scope.service=='shop' else MCPError)('平台网络请求未完成')
+                failures.attach(error,info['code'],status=info.get('http_status'),delay=info.get('retry_after_seconds'))
+                error.recovery_attempts=getattr(exc,'recovery_attempts',retries)
+                self.error=error
+            else:self.error = exc
             self.audit('failed', reason=exc.observation['code'] if isinstance(exc,sandbox.SandboxError) else 'upstream_failed')
+            if self.error is not exc:raise self.error from None
             raise
         finally:
             self.phase_timings['gateway_seconds']=round(time.monotonic()-network_started,6)
@@ -364,9 +400,18 @@ class MCPSession:
         async def perform():
             self.check_authorization()
             execution_context.remote_call(self.service+':'+name)
-            value = (await self.raw.call_tool(name, arguments)).model_dump(mode='json',by_alias=True)
+            value = (await self.raw.call_tool(name, json.loads(encoded(arguments)))).model_dump(mode='json',by_alias=True)
             self.check_authorization()
             check_result(value,self.credentials())
+            from app.mcp_results import payload
+            business = payload(value)
+            if value.get('isError') or (business is not None and 'code' in business and str(business['code']) != '0'):
+                from app.mcp_connection import MCPError
+                # Unknown platform codes are not assumed to mean HTTP 429/401.
+                error = MCPError('TikTok MCP 工具返回业务错误')
+                if business is not None and type(business.get('code')) is int:
+                    error.code = business['code']
+                raise failures.attach(error, 'UPSTREAM_BUSINESS')
             value=ps.clean(value)
             scope.outbound.observe(value)
             if self.service=='ads' and name=='auth_advertiser_get':
@@ -417,7 +462,7 @@ async def shop_request(url, *, params, headers=None, method='GET', content=None)
     generation=item['generation']
     async def perform():
         with api.store.db() as conn: api.locked(conn,scope.ctx['workspace'],generation,cfg)
-        result=await api._request_json(url,params=params,headers=headers,method=method,content=content)
+        result=await api._request_json(url,params=dict(params),headers=dict(headers),method=method,content=content)
         original.append(result)
         with api.store.db() as conn: api.locked(conn,scope.ctx['workspace'],generation,cfg)
         # Buyer identities and shop ciphers do not enter the worker.

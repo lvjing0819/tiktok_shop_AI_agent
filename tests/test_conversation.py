@@ -376,8 +376,12 @@ def test_tiktok_business_error_is_not_a_successful_report(client, monkeypatch):
         ],
     )
     sid = new_session(client)
-    assert send(client, sid, "查马来昨天GMV Max").status_code == 502
-    assert client.get(f"/api/sessions/{sid}").json()["messages"] == []
+    response=send(client, sid, "查马来昨天GMV Max")
+    assert response.status_code == 200
+    failed=store.get(response.json()['last_run']['id'],'conversation_run','default')
+    assert failed['status']=='blocked' and not failed['data_verified'] and failed['evidence']==[]
+    assert failed['sandbox_observation']['category']=='unknown'
+    assert store.list_records('ads_report','default')==[]
 
 
 def test_delete_while_query_runs_cannot_create_orphan_record(client, monkeypatch):

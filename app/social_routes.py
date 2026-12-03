@@ -164,7 +164,12 @@ def router(scope):
         except SandboxError as exc:
             result=await handle_sandbox_failure(exc.observation,goal=body.question,effect='read')
             raise HTTPException(503,detail=result) from None
-        except (social.SocialError, model.ModelError) as exc:
+        except social.SocialError as exc:
+            from app.failure_policy import upstream_observation
+            result=await handle_sandbox_failure(upstream_observation(exc),goal=body.question,effect='read')
+            status=503 if result['data']['sandbox_observation']['category'] in ('transient','environment','resource') else 502
+            raise HTTPException(status,detail=result) from None
+        except model.ModelError as exc:
             raise HTTPException(502, str(exc))
         except TimeoutError:
             raise HTTPException(504, "Social 查询超时，请缩小范围")

@@ -31,8 +31,9 @@ def function(name, description, properties, required):
 
 TEXT = {"type": "string", "minLength": 1, "maxLength": 4000}
 TOOLS = [
-    function("plan_operation", "复合运营任务、选品、实物库存、经营看板、文案或上架准备：由Leader创建可追踪任务。简单查询仍用已有专员。不把渠道库存当实物库存。", {"question":TEXT,"execute":{"type":"boolean","description":"用户明确要求执行查询/准备任务时为true；只要求规划时为false。外部写操作仍需审批。"}}, ["question"]),
+    function("plan_operation", "复合运营任务、选品、实物库存、经营看板、内容文案、Seedream生图、Seedance视频或上架准备：由Leader创建可追踪任务并交给对应业务Agent。简单查询仍用已有专员。不把渠道库存当实物库存。", {"question":TEXT,"execute":{"type":"boolean","description":"用户明确要求执行查询/准备任务或生成图片/视频时为true；只要求规划时为false。外部写操作仍需审批。"}}, ["question"]),
     function("operation_status", "查询当前工作区的Leader任务状态与实际结果。", {"run_id":{"type":"string","maxLength":64}}, []),
+    function("test_media_connection", "只读检查Agent后端能否读取即梦账号与模型选择状态；不创建画布/节点、不生成素材、不消耗积分。用户询问测试/检查即梦或Seedance连接时使用。", {}, []),
     function("list_shop_shops", "读取当前授权的 TikTok Shop 卖家店铺列表，与广告户、Social账号区分。", {}, []),
     function(
         "query_shop",
@@ -143,10 +144,14 @@ def send(session_id, shop, text):
 async def route(session_id, shop, text, messages, session):
     from app.sandbox import SandboxError
     from app.sandbox_failure import handle
+    from app.shop_api import ShopError
+    from app.mcp_connection import MCPError
     try:
         return await _route(session_id, shop, text, messages, session)
-    except SandboxError as exc:
-        result=await handle(exc.observation,goal=text,effect='read')
+    except (SandboxError,ShopError,MCPError) as exc:
+        from app.failure_policy import upstream_observation
+        value=exc.observation if isinstance(exc,SandboxError) else upstream_observation(exc)
+        result=await handle(value,goal=text,effect='read')
         run={'id':str(uuid4()),'session_id':session_id,'question':text,
              'route':'sandbox_failure','status':'needs_input' if result['status']=='waiting_input' else 'blocked',
              'data_verified':False,'read_only':True,'created_at':time.time(),
@@ -163,18 +168,18 @@ async def _route(session_id, shop, text, messages, session):
         ctx={'workspace':shop,'run_id':str(uuid4()),'step_id':'task',
              'attempt_id':str(uuid4()),'assert_current':fence,'deadline_monotonic':deadline,'session_id':session_id,'user_question':text}
         async with task_scope(ctx) as task:
-            outcome=await dispatch(session_id, shop, text, messages, session)
+            outcome=await dispatch(session_id, shop, text, messages, session, ctx)
             if outcome.get('run',{}).get('status')=='needs_input' and task.created and not task.failed and not task.closed:
                 from app.sandbox_idle import park
                 await park(task,source_kind='conversation_run',source_id=outcome['run']['id'],session_id=session_id)
             return outcome
 
 
-async def dispatch(session_id, shop, text, messages, session):
+async def dispatch(session_id, shop, text, messages, session, execution_ctx):
     context = dict(session.get("query_context") or {})
     instruction = (
         "你负责内部运营会话的轻量路由。每轮必须且只能选择一个提供的函数。复合目标、跨领域任务可走plan_operation，由Leader拆分；不要求用户自己逐项拆解。"
-        "广告消耗/广告户/GMV Max走Ads；自然账号粉丝/作品/评论/热门词走Social；卖家店铺列表走list_shop_shops，商品目录/订单/渠道展示库存走query_shop；实物库存、大陆仓/海外仓库存、选品和上架准备走plan_operation。同一店铺可同时查订单与库存等多项。普通讨论用reply。"
+        "广告消耗/广告户/GMV Max走Ads；自然账号粉丝/作品/评论/热门词走Social；卖家店铺列表走list_shop_shops，商品目录/订单/渠道展示库存走query_shop；实物库存、大陆仓/海外仓库存、选品和上架准备走plan_operation。同一店铺可同时查订单与库存等多项。即梦连接预检、图片和视频制作属于内容策划Agent：只有当前协作角色是内容策划Agent时才可调用test_media_connection；用户要求真实生成图片/视频时必须调用plan_operation交由Leader规划，并分配给content Agent。明确要求生成时execute=true，仍须遵守外部操作审批和用户积分上限；不允许商品运营Agent直接调用媒体工具。普通讨论用reply。"
         "优先当前用户要求，依据最近对话和query_context解析'这个账户、那前天呢'等指代。"
         "账户缺失时仍可query_ads，由后端列出真实授权账户追问，不编造ID或维护别名映射。"
         "昨天/前天使用relative_date，不自己按服务器日期换算；明确日期传start_date和end_date。"
@@ -206,6 +211,7 @@ async def dispatch(session_id, shop, text, messages, session):
         Draft202012Validator(BY_NAME[name]["parameters"]).validate(args)
     except Exception:
         raise model.ModelError("路由参数格式无效，请重试或补充问题") from None
+    content_role = "【当前协作角色：内容策划 Agent】" in text
     from app.task_sandbox import active_task
     task=active_task.get()
     if task is not None:
@@ -246,6 +252,9 @@ async def dispatch(session_id, shop, text, messages, session):
             answer += f"\n证据记录：/api/sessions/{session_id}/runs/{run['id']}"
         return {"answer": answer, "run": run, "query_context": context}
 
+    if name == "test_media_connection" and not content_role:
+        return finish("即梦连接预检属于内容策划 Agent。请切换到“内容策划 Agent”后再测试；该检查只读，不会生成素材或消耗积分。", "needs_input")
+
     if name == "plan_operation":
         try:
             operation=await leader.plan(shop,args['question'],session_id=session_id,context=context)
@@ -280,6 +289,21 @@ async def dispatch(session_id, shop, text, messages, session):
         if len(detail)>16000:detail=detail[:16000]+'\n（会话预览已截断，完整结果见运营任务详情）'
         delivery=operation.get('final_delivery') or {}
         return finish('任务状态：'+operation['status']+'\n'+delivery.get('answer','')+'\n'+detail+'\n完整任务：/api/operations/'+key)
+    if name == "test_media_connection":
+        from app import dreamina_cli
+        try:
+            result = await dreamina_cli.preflight(execution_ctx, args)
+        except ExecutionError as exc:
+            return finish('即梦连接预检失败：'+str(exc), 'failed')
+        data = result.get('data') or {}
+        run.update(data_verified=bool(data.get('connection') == 'connected' and data.get('modelSelectionReady')),
+                   media_preflight=data)
+        answer = (result.get('summary') or '即梦连接预检已完成。')
+        if data.get('modelSelectionReady'):
+            answer += f"\n视频模型：{data.get('videoModel')}；图片模型：{data.get('imageModel')}。"
+        else:
+            return finish(answer, 'needs_input')
+        return finish(answer)
     if name == "reply":
         return finish(
             args["message"], "needs_input" if args["kind"] == "clarify" else "completed"
@@ -297,8 +321,12 @@ async def dispatch(session_id, shop, text, messages, session):
             answer, state = await shop_conversation.query(shop, args, context, run)
             return finish(answer, state)
         except shop_api.ShopError as exc:
-            run['error'] = str(exc)
-            return finish('Shop 查询失败：' + str(exc) + '。没有使用模拟数据。', 'failed')
+            from app.failure_policy import upstream_observation
+            from app.sandbox_failure import handle
+            result=await handle(upstream_observation(exc),goal=text,effect='read')
+            run.update(result['data'])
+            run['data_verified']=False
+            return finish(result['summary'], 'blocked' if result['status']=='blocked' else 'needs_input')
     if name == "list_ads_accounts":
         data = await ads_accounts.inspect(shop)
         run["evidence"] = data["evidence"]

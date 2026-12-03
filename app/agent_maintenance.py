@@ -11,7 +11,7 @@ from app.tool_registry import ExecutionError
 
 DAY = 86400
 CLOSED = {'completed','rejected','cancelled'}
-KINDS = ('operation_run','tool_trace','agent_call','agent_artifact','agent_event','content_draft','listing_draft','memory_candidate','agent_cleanup_plan')
+KINDS = ('operation_run','tool_trace','agent_call','agent_artifact','agent_event','content_draft','listing_draft','media_generation','memory_candidate','agent_cleanup_plan')
 
 
 class Policy(BaseModel):
@@ -128,6 +128,14 @@ def candidates(workspace,policy,now,conn):
                     if not item.get('cleanup_due_at'):action='mark_record'
                     elif now>=item['cleanup_due_at']:action='delete'
                     reason='已处理的过期记忆候选，长期偏好保持独立'
+            elif kind=='media_generation':
+                # Keep active, ambiguous, and awaiting-credit submissions so
+                # they can be reconciled/resumed with their original IDs.
+                if item.get('state') not in ('succeeded','completed','failed','cancelled','rejected'):continue
+                if now-item.get('createdAt',now)<policy.result_days*DAY:continue
+                if not item.get('cleanup_due_at'):action='mark_record'
+                elif now>=item['cleanup_due_at']:action='delete'
+                reason='已结束媒体生成记录按执行结果保留期限清理；活动或状态不明提交受到保护'
             elif kind=='agent_cleanup_plan':
                 if not item.get('compacted') and item.get('actions') and now-item['created_at']>=policy.trace_days*DAY and item['expires_at']<now:
                     if not item.get('cleanup_due_at'):action='mark_record'

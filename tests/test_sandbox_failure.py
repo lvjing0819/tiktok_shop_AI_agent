@@ -32,13 +32,15 @@ def proposer(monkeypatch, action='ask', extra=None):
 
 @pytest.mark.parametrize('code', ['JOB_FAILED', 'STATE_UNKNOWN', 'MEMORY_LIMIT', 'INVALID_OUTPUT',
                                   'RUNTIME_UNAVAILABLE', 'CLEANUP_UNCONFIRMED', 'GATEWAY_DENIED', 'TIMEOUT'])
-def test_every_error_enters_model_context_with_fallback_policy(monkeypatch, code):
+def test_every_error_returns_observation_but_only_logic_calls_model(monkeypatch, code):
     seen = proposer(monkeypatch)
     async def fail(*a, **kw): raise s.SandboxError(code, '执行异常', stopped=code!='CLEANUP_UNCONFIRMED')
     monkeypatch.setattr(h, 'gateway', fail)
     step = h.Step(id='price', agent='product', goal='定价', tool='product.prepare_listing', arguments={}, success_criteria='草案')
     result = run(h.run_role(None, step, {}))
-    value = json.loads(seen[0][1]['content'])['observation']
+    value = result['data']['sandbox_observation']
+    assert bool(seen) is (code in ('JOB_FAILED','INVALID_OUTPUT'))
+    if seen:assert json.loads(seen[0][1]['content'])['observation']==value
     assert value['code']==code and value['untrusted_data'] and not value['automatic_retry']
     assert result['data']['agent_decision']['execution']=='not_executed'
     assert not store.list_records('listing_draft')
@@ -57,7 +59,8 @@ def test_model_cannot_authorize_retry_across_boundaries(monkeypatch, code, stopp
     result=run(f.handle(value, goal='query', effect=effect))
     assert not result['data']['sandbox_observation']['retryable']
     decision=result['data']['agent_decision']
-    assert decision['action']=='ask' and decision['review']=='rejected_by_policy'
+    assert decision['action']=='ask'
+    assert decision['review']==('rejected_by_policy' if result['data']['sandbox_observation']['model_needed'] else 'deterministic_policy')
 
 
 @pytest.mark.parametrize('action', ['retry','correct'])
@@ -150,7 +153,7 @@ def test_conversation_api_persists_failure_without_fabricated_evidence(monkeypat
     client=TestClient(app)
     sid=client.post('/api/sessions',json={}).json()['id']
     response=client.post(f'/api/sessions/{sid}/messages',json={'content':'查询广告'})
-    assert response.status_code==200 and seen
+    assert response.status_code==200 and not seen
     last=response.json()['last_run']
     record=store.get(last['id'],'conversation_run')
     assert record['status']=='blocked' and not record['data_verified']
@@ -205,9 +208,9 @@ def test_final_cleanup_failure_also_reaches_agent_without_rewriting_delivery(eng
     h.start('default',task['id'],1)
     h.process_one()
     current=h.get(task['id'],'default')
-    assert seen and current['status']=='completed' and current['sandbox_attention']
+    assert not seen and current['status']=='completed' and current['sandbox_attention']
     assert current['sandbox_failure']['sandbox_observation']['code']=='CLEANUP_UNCONFIRMED'
-    assert current['sandbox_failure']['agent_decision']['review']=='rejected_by_policy'
+    assert current['sandbox_failure']['agent_decision']['review']=='deterministic_policy'
     assert len([a for a,_ in engine[1] if a[0]=='exec'])==1
 
 
@@ -222,4 +225,4 @@ def test_direct_specialist_failure_has_structured_response(monkeypatch,service,p
     monkeypatch.setattr(ads_analysis if service=='ads' else social_agent,'analyze' if service=='ads' else 'query',fail)
     response=TestClient(app).post(path,json=body)
     assert response.status_code==503
-    assert seen and response.json()['detail']['data']['sandbox_observation']['code']=='RUNTIME_UNAVAILABLE'
+    assert not seen and response.json()['detail']['data']['sandbox_observation']['code']=='RUNTIME_UNAVAILABLE'

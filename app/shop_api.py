@@ -23,13 +23,17 @@ SELLER_HOSTS = {"services.tiktokshop.com", "services.us.tiktokshop.com"}
 
 
 class ShopError(Exception):
-    pass
+    def __init__(self, message, *, failure_code=None):
+        super().__init__(message)
+        if failure_code:self.failure_code=failure_code
 
 
 class ShopAPIError(ShopError):
     def __init__(self, code, request_id=None):
         self.code = code
         self.request_id = request_id
+        from app.failure_policy import SHOP_CODES
+        self.failure_code = SHOP_CODES.get(code, 'UPSTREAM_BUSINESS')
         labels = {
             105001: "店铺授权无效，请重新授权",
             105002: "店铺令牌已过期",
@@ -296,6 +300,7 @@ async def request_json(url, *, params, headers=None, method="GET", content=None)
 
 
 async def _request_json(url, *, params, headers=None, method="GET", content=None):
+    from app import failure_policy as failures
     # URLs are fixed by the adapter, never supplied by a model or API caller.
     execution_context.remote_call(urlsplit(url).path)
     try:
@@ -304,24 +309,27 @@ async def _request_json(url, *, params, headers=None, method="GET", content=None
                 method, url, params=params, headers=headers, content=content
             )
             if response.status_code != 200:
-                raise ShopError(
+                raise failures.attach(ShopError(
                     f"TikTok Shop 服务返回 HTTP {response.status_code}，请核对网络、应用和授权"
-                )
+                ), failures.http_code(response.status_code), status=response.status_code,
+                    delay=failures.retry_after(response.headers.get('Retry-After')))
             if len(response.content) > 2_000_000:
-                raise ShopError("TikTok Shop 返回数据过大")
+                raise failures.attach(ShopError("TikTok Shop 返回数据过大"), 'OUTPUT_LIMIT')
             value = response.json()
-    except (httpx.HTTPError, ValueError):
+    except httpx.HTTPError as exc:
         # Never reflect HTTP exceptions: token APIs put app_secret in the URL.
-        raise ShopError("TikTok Shop 网络或返回格式异常，请稍后重试") from None
+        raise failures.attach(ShopError("TikTok Shop 网络请求失败"), failures.exception_data(exc)['code']) from None
+    except ValueError:
+        raise failures.attach(ShopError("TikTok Shop 返回格式异常"), 'UPSTREAM_SCHEMA') from None
     if not isinstance(value, dict) or type(value.get("code")) is not int:
-        raise ShopError("TikTok Shop 未返回有效业务状态码")
+        raise failures.attach(ShopError("TikTok Shop 未返回有效业务状态码"), 'UPSTREAM_SCHEMA')
     if value["code"] != 0:
         rid = str(value.get("request_id", ""))
         raise ShopAPIError(
             value["code"], rid if re.fullmatch(r"[A-Za-z0-9_-]{1,128}", rid) else None
         )
     if not isinstance(value.get("data"), dict):
-        raise ShopError("TikTok Shop 未返回有效业务数据")
+        raise failures.attach(ShopError("TikTok Shop 未返回有效业务数据"), 'UPSTREAM_SCHEMA')
     return value
 
 
@@ -468,10 +476,10 @@ async def access(shop, cfg, force=False):
             or current.get("binding") != cfg["binding"]
             or not current.get("sealed")
         ):
-            raise ShopError("请先完成本项目的 TikTok Shop 卖家授权")
+            raise ShopError("请先完成本项目的 TikTok Shop 卖家授权",failure_code='AUTH_REQUIRED')
         generation = current["generation"]
         if expected_generation is not None and expected_generation != generation:
-            raise ShopError("Shop 连接已变化，请重新查询")
+            raise ShopError("Shop 连接已变化，请重新查询",failure_code='GATEWAY_AUTH')
         expected_generation = generation
         if force and forced_revision is None:
             forced_revision = current.get("token_revision", 0)

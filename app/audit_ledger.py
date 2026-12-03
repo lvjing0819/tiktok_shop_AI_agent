@@ -311,7 +311,7 @@ def summary(kind,item):
         return '[unsupported]'
     fields=('id','run_id','run_status','step','step_id','attempt_id','sandbox_id','source_kind','source_id','status','action','actor','kind',
             'revision','plan_revision','state_version','plan_hash','binding_hashes','effect','tool','tool_version','binding_hash','policy_version',
-            'error_code','reason','input_checksum','output_checksum','command_policy','command_argv','call_count',
+            'error_code','reason','input_checksum','output_checksum','command_policy','command_argv','call_count','recovery_retries_used',
             'runtime_state_required','checkpoint_ready','restore_ready','requires_attention','attention_reason',
             'scope','stopped_confirmed','resource_trip','resource_stop_confirmed','resource_error','code','active',
             'file_id','name','size','sha256','purpose','sensitivity','approved','steps','gateway',

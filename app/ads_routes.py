@@ -94,7 +94,12 @@ def router(scope):
         except SandboxError as exc:
             result=await handle_sandbox_failure(exc.observation,goal=body.question,effect='read')
             raise HTTPException(503,detail=result) from None
-        except (ads_mcp.AdsError, model.ModelError) as exc:
+        except ads_mcp.AdsError as exc:
+            from app.failure_policy import upstream_observation
+            result=await handle_sandbox_failure(upstream_observation(exc),goal=body.question,effect='read')
+            status=503 if result['data']['sandbox_observation']['category'] in ('transient','environment','resource') else 502
+            raise HTTPException(status,detail=result) from None
+        except model.ModelError as exc:
             raise HTTPException(502, str(exc))
         except TimeoutError:
             raise HTTPException(504, '分析超时，请缩小查询范围后重试')

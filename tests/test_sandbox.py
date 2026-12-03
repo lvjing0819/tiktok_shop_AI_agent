@@ -273,7 +273,7 @@ def test_timeout_observation_is_returned_to_agent_and_disallows_automatic_retry(
     monkeypatch.setattr(model,'message',decide)
     step=h.Step(id='price',agent='product',goal='Price',tool='product.prepare_listing',arguments={},success_criteria='Draft')
     result=run(h.run_role(None,step,{}))
-    assert seen and result['status']=='waiting_input'
+    assert not seen and result['status']=='waiting_input'
     assert result['data']['sandbox_observation']['automatic_retry'] is False
     assert result['data']['agent_decision']['action']=='ask'
     assert not store.list_records('listing_draft')

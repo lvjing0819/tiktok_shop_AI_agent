@@ -2,14 +2,18 @@
 import subprocess
 import sys
 import time
+import os
 
 
 def main():
+    port=os.getenv('API_PORT','8000')
+    if not port.isdigit() or not 1 <= int(port) <= 65535:
+        raise SystemExit('API_PORT必须是1到65535之间的端口号')
     children=[]
     try:
-        for args in [('app.worker',), ('uvicorn','app.main:app','--host','127.0.0.1','--port','8000')]:
+        for args in [('app.worker',), ('uvicorn','app.main:app','--host','127.0.0.1','--port',port)]:
             children.append(subprocess.Popen([sys.executable,'-m',*args]))
-        print('工作台地址：http://127.0.0.1:8000', flush=True)
+        print(f'工作台地址：http://127.0.0.1:{port}', flush=True)
         while all(child.poll() is None for child in children):
             time.sleep(.5)
         raise SystemExit('一个服务已退出，请检查上方日志')

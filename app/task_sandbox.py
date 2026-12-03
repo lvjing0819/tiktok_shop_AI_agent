@@ -67,26 +67,39 @@ class TaskSandbox:
         from app import sandbox_idle
         if await sandbox_idle.adopt(self):return
         from app import sandbox_resources as resources
-        observed=await resources.inventory(ctx,self.key)
-        capacity_error=None
-        with store.db(write=True) as conn:
-            # Includes old per-call runs: never bypass unconfirmed cleanup.
-            for raw, in conn.execute(select(store.records.c.payload).where(store.records.c.kind=='sandbox_run',store.records.c.shop==ctx['workspace'])):
-                prior=json.loads(raw)
-                if prior['run_id']==ctx['run_id'] and not prior.get('stopped_confirmed'):
-                    raise s.SandboxError('CLEANUP_UNCONFIRMED','本任务上次沙箱尚未确认回收')
-            capacity_error=resources.admission(conn,ctx['workspace'],self.key,observed)
-            if capacity_error is None:
-                store.put(conn,'sandbox_run',{'id':self.key,'run_id':ctx['run_id'],'step_id':'task',
-                    'attempt_id':self.ctx['attempt_id'],'task_owner':self.ctx['attempt_id'],
-                    'granularity':'task','created_at':time.time(),'updated_at':time.time(),
-                    'policy_version':s.POLICY_VERSION,'status':'preparing','job':'task',
-                    'container':self.name,'labels':self.labels,'policy':asdict(self.policy),
-                    'deadline_at':time.time()+max(0,self.ctx['deadline_monotonic']-time.monotonic())+90,
-                    'call_count':0,'plan_hash':self.ctx.get('plan_hash'),'plan_revision':self.ctx.get('plan_revision'),
-                    'runtime_state_required':self.runtime_state_required},ctx['workspace'])
-                store.put(conn,sandbox_idle.HEAD,{'id':ctx['run_id'],'sandbox_id':self.key},ctx['workspace'])
-        if capacity_error:raise capacity_error
+        from app import failure_policy as failures
+        waits=0
+        while True:
+            await self.check(ctx)
+            observed=await resources.inventory(ctx,self.key)
+            capacity_error=None
+            with store.db(write=True) as conn:
+                ctx['assert_current'](conn)
+                # Includes old per-call runs: never bypass unconfirmed cleanup.
+                for raw, in conn.execute(select(store.records.c.payload).where(store.records.c.kind=='sandbox_run',store.records.c.shop==ctx['workspace'])):
+                    prior=json.loads(raw)
+                    if prior['run_id']==ctx['run_id'] and not prior.get('stopped_confirmed'):
+                        raise s.SandboxError('CLEANUP_UNCONFIRMED','本任务上次沙箱尚未确认回收')
+                capacity_error=resources.admission(conn,ctx['workspace'],self.key,observed)
+                if capacity_error is None:
+                    store.put(conn,'sandbox_run',{'id':self.key,'run_id':ctx['run_id'],'step_id':'task',
+                        'attempt_id':self.ctx['attempt_id'],'task_owner':self.ctx['attempt_id'],
+                        'granularity':'task','created_at':time.time(),'updated_at':time.time(),
+                        'policy_version':s.POLICY_VERSION,'status':'preparing','job':'task',
+                        'container':self.name,'labels':self.labels,'policy':asdict(self.policy),
+                        'deadline_at':time.time()+max(0,self.ctx['deadline_monotonic']-time.monotonic())+90,
+                        'call_count':0,'plan_hash':self.ctx.get('plan_hash'),'plan_revision':self.ctx.get('plan_revision'),
+                        'recovery_retries_used':getattr(self,'recovery_retries_used',0),
+                        'runtime_state_required':self.runtime_state_required},ctx['workspace'])
+                    store.put(conn,sandbox_idle.HEAD,{'id':ctx['run_id'],'sandbox_id':self.key},ctx['workspace'])
+            if capacity_error is None:break
+            delay=failures.backoff(waits,{})
+            if (waits>=failures.MAX_RETRIES or delay+1>=ctx['deadline_monotonic']-time.monotonic()
+                    or not failures.reserve_retry(self)):
+                capacity_error.observation['automatic_retries_used']=waits
+                raise capacity_error
+            await asyncio.sleep(delay)
+            waits+=1
         rc,out,_=await s.command(['info','--format','{{json .}}'],limit=131072)
         if rc:raise s.SandboxError('RUNTIME_UNAVAILABLE','Docker未就绪')
         info=json.loads(out)

@@ -1,0 +1,2 @@
+# Scanner only. Install in an isolated audit venv, not the application environment.
+pip-audit==2.10.1

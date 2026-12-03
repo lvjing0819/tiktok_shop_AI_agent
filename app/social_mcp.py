@@ -83,10 +83,10 @@ async def session(shop, allow_disabled=False):
     await preflight(shop,'social')
     setting = store.get("social-api:" + shop, "social_api_check", shop)
     if setting and setting.get("disabled") and not allow_disabled:
-        raise SocialError("Social API token 连接已断开，请重新连接")
+        raise SocialError("Social API token 连接已断开，请重新连接",failure_code='AUTH_REQUIRED')
     token = os.getenv("SOCIAL_API_ACCESS_TOKEN", "").strip()
     if not token:
-        raise SocialError("尚未在本机配置 Organic API 用户 access token")
+        raise SocialError("尚未在本机配置 Organic API 用户 access token",failure_code='AUTH_REQUIRED')
     body_error=None
     try:
         async with asyncio.timeout(120):
@@ -107,11 +107,13 @@ async def session(shop, allow_disabled=False):
                             raise
     except (SocialError, ExecutionError):
         raise
-    except Exception:
+    except Exception as exc:
         if body_error is not None:raise body_error from None
-        raise SocialError(
+        from app.failure_policy import attach,exception_data
+        failure=exception_data(exc)
+        raise attach(SocialError(
             "Social API token 连接失败，请检查用户令牌、权限及有效期"
-        ) from None
+        ),failure['code'],status=failure.get('http_status'),delay=failure.get('retry_after_seconds')) from None
 
 
 async def verify_api(shop):
@@ -155,17 +157,17 @@ def permitted(tool):
 
 def validate_arguments(tool, arguments):
     if not permitted(tool):
-        raise SocialError("此 Social 工具不属于已确认的只读工具，已阻止调用")
+        raise SocialError("此 Social 工具不属于已确认的只读工具，已阻止调用",failure_code='PERMISSION_DENIED')
     try:
         Draft202012Validator(tool["inputSchema"]).validate(arguments)
     except Exception:
-        raise SocialError("Social 工具参数不符合官方定义，请查看工具参数表") from None
+        raise SocialError("Social 工具参数不符合官方定义，请查看工具参数表",failure_code='INVALID_ARGUMENTS') from None
 
 
 async def call(mcp, available, name, arguments):
     tool = next((t for t in available if t["name"] == name), None)
     if tool is None:
-        raise SocialError("当前授权未提供这个 Social 工具")
+        raise SocialError("当前授权未提供这个 Social 工具",failure_code='PERMISSION_DENIED')
     validate_arguments(tool, arguments)
     result = (await mcp.call_tool(name, arguments)).model_dump(
         mode="json", by_alias=True
@@ -173,7 +175,7 @@ async def call(mcp, available, name, arguments):
     import json
 
     if len(json.dumps(result).encode()) > 2_000_000:
-        raise SocialError("Social 返回数据过大，请缩小查询范围")
+        raise SocialError("Social 返回数据过大，请缩小查询范围",failure_code='OUTPUT_LIMIT')
     return result
 
 

@@ -21,7 +21,9 @@ from app.tool_registry import ExecutionError
 
 
 class MCPError(Exception):
-    pass
+    def __init__(self, message, *, failure_code=None):
+        super().__init__(message)
+        if failure_code:self.failure_code=failure_code
 
 
 class RequestedScopeProvider(OAuthClientProvider):
@@ -141,14 +143,14 @@ class OAuthMCP:
             await preflight(shop,self.prefix)
         item = self.connection(shop)
         if not item or (not attempt_id and item["status"] != "connected"):
-            raise MCPError("请先连接 " + self.label)
+            raise MCPError("请先连接 " + self.label, failure_code='AUTH_REQUIRED')
         if item.get("server") != self.url:
-            raise MCPError("授权服务地址不匹配，请重新授权")
+            raise MCPError("授权服务地址不匹配，请重新授权", failure_code='GATEWAY_AUTH')
         generation = generation or item["generation"]
 
         async def redirect_handler(url):
             if not attempt_id:
-                raise MCPError(self.label + " 授权已失效，请重新连接")
+                raise MCPError(self.label + " 授权已失效，请重新连接", failure_code='AUTH_EXPIRED')
             parsed = urlparse(url)
             if parsed.scheme != "https" or parsed.hostname not in (
                 "business-api.tiktok.com",
@@ -243,15 +245,18 @@ class OAuthMCP:
             raise MCPError(
                 "授权等待已超时，请从登录入口重新开始，并在同一浏览器完成"
                 if attempt_id
-                else "TikTok MCP 查询等待超时，请缩小范围后重试"
+                else "TikTok MCP 查询等待超时，请缩小范围后重试",
+                failure_code='AUTH_REQUIRED' if attempt_id else 'NETWORK_TIMEOUT',
             ) from None
-        except Exception:
+        except Exception as exc:
             if body_error is not None:
                 raise body_error from None
             # Do not reflect exception groups: HTTP errors may contain sensitive URLs.
-            raise MCPError(
+            from app.failure_policy import attach,exception_data
+            failure=exception_data(exc)
+            raise attach(MCPError(
                 "TikTok MCP 连接或授权失败，请检查网络、授权状态及回调地址"
-            ) from None
+            ),failure['code'],status=failure.get('http_status'),delay=failure.get('retry_after_seconds')) from None
 
     def begin_connection(self, shop):
         self.cipher()

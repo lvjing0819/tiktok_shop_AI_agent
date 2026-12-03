@@ -5,7 +5,9 @@ from jsonschema import Draft202012Validator
 
 
 class ExecutionError(Exception):
-    pass
+    def __init__(self, message, *, failure_code=None):
+        super().__init__(message)
+        if failure_code:self.failure_code=failure_code
 
 
 @dataclass(frozen=True)
@@ -47,8 +49,10 @@ class Registry:
 
     def get(self, name, agent):
         tool = self.tools.get(name)
-        if not tool or agent not in tool.agents:
-            raise ExecutionError('工具不存在或不属于该 Agent 的权限范围')
+        if not tool:
+            raise ExecutionError('工具不存在或不属于该 Agent 的权限范围',failure_code='TOOL_UNAVAILABLE')
+        if agent not in tool.agents:
+            raise ExecutionError('工具不存在或不属于该 Agent 的权限范围',failure_code='PERMISSION_DENIED')
         return tool
 
     def public(self):
