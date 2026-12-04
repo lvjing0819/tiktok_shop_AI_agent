@@ -4,6 +4,9 @@ from pydantic import Field
 from app import business as b, store, shop_api, business_sync
 
 
+from app import product_source
+
+
 class Receive(b.Mutation):
     pass
 
@@ -13,6 +16,12 @@ def router(scope):
     def call(fn,*args):
         try:return fn(*args)
         except b.BusinessError as e:raise HTTPException(409,str(e))
+    @r.post('/api/business/product-sources', status_code=201)
+    def import_source(body:product_source.SourceImport,workspace=Depends(scope)):
+        return call(product_source.import_source,workspace,body)
+    @r.get('/api/business/product-sources')
+    def sources(workspace=Depends(scope)):
+        return store.list_records('product_source',workspace)
     @r.get('/api/business/dashboard')
     def dashboard(days: Literal['7','30','all']='all', shop_id: str=Query(default='',pattern=r'^[0-9]{0,40}$'), search: str=Query(default='',max_length=200), order_status: str=Query(default='',max_length=40), workspace=Depends(scope)):
         return b.dashboard(workspace, days=None if days=='all' else int(days), shop_id=shop_id, search=search, order_status=order_status)
