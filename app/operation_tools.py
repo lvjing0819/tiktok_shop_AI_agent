@@ -36,6 +36,28 @@ async def selection(ctx,args):
     return await market_tools.search(ctx['workspace'],args)
 
 
+async def source_lookup(ctx,args):
+    from app import product_source
+    try:
+        external_id=product_source.offer_id(args['url'])
+    except ValueError as e:
+        raise ExecutionError(str(e)) from None
+    workspace=ctx['workspace']
+    source_id=product_source.key(workspace,'1688',external_id)
+    with store.db() as conn:
+        record=store.get(source_id,'product_source',workspace,conn)
+        if record:
+            product=business.row(conn,business.goods,workspace,record['product_id'])
+            if not product:
+                raise ExecutionError('来源档案关联的内部商品不存在')
+    if not record:
+        return needs('尚无该1688商品的资料。自动采集适配器未接入；请所有者通过商品来源导入接口提交真实商品资料后继续。',{'external_id':external_id})
+    return completed({'source_id':source_id,'product_id':record['product_id'],
+        'product_code':record['product_code'],'revision':record['revision'],
+        'sku_map':record['sku_map'],'media_downloaded':False,
+        'source':'owner_supplied'},'已找到所有者导入的商品档案；来源资料未经平台核验，图片尚未下载。')
+
+
 async def inventory(ctx,args):
     data=business.inventory_view(ctx['workspace'])
     rows=data['rows']
@@ -198,6 +220,13 @@ async def social(ctx,args):
 
 
 def validate_delivery(tool, data, workspace, conn=None):
+    if tool=='research.1688.lookup':
+        if conn is None:
+            with store.db() as opened:return validate_delivery(tool,data,workspace,opened)
+        current=store.get(data['source_id'],'product_source',workspace,conn)
+        if not current or current['revision']!=data['revision'] or current['product_id']!=data['product_id'] or not business.row(conn,business.goods,workspace,data['product_id']):
+            raise ExecutionError('商品来源档案已变化或关联商品不存在')
+        return
     if tool=='sandbox.execute':
         # A saved stdout/file result is not a checkpoint of an arbitrary runtime.
         # Revisions require an explicit new execution; receipt recovery must not
@@ -262,6 +291,7 @@ def build_registry():
     tools=[
         Tool('shop.discover','实时发现已授权店铺，selector可填市场、店名或ID。输出shops列表和唯一匹配selected；后续shop_id可绑定selected.id。',('product','research'),schema({'selector':{'type':'string','minLength':1,'maxLength':200}}),discover_shops,execution='service_with_api_sandbox',sandbox_job='api_gateway_v1',version='3'),
         Tool('selection.search','官方市场选品：GMV榜或联盟累计销量排序。两个榜单仅支持一级类目过滤，细分类目基于扫描结果筛选。GMV细分类目仅为一级榜Top100内候选。TH联盟查询可能返回其他市场，缺数据须保留缺失。',('research',),schema({'market':MARKET,'ranking':{'type':'string','enum':['gmv','cumulative']},'category_id':{'type':'string','pattern':r'^[0-9]{1,40}$'},'end_date':DATE,'time_slot':{'type':'string','enum':['1D','7D','30D']},'limit':{'type':'integer','minimum':1,'maximum':100},'keywords':{'type':'array','items':{'type':'string','minLength':1,'maxLength':255},'maxItems':20}},['market']),selection,timeout_seconds=240),
+        Tool('research.1688.lookup','按用户提供的1688详情链接查找所有者已导入的商品档案，交付内部product_id及SKU映射。缺资料时等待人工导入；不自动访问1688，不猜测商品信息，不下载图片。',('research',),schema({'url':{'type':'string','minLength':1,'maxLength':2048}},['url']),source_lookup,output_schema=result_schema({'source_id':ID,'product_id':ID,'product_code':ID,'revision':{'type':'integer'},'sku_map':{'type':'array'},'media_downloaded':{'const':False},'source':{'const':'owner_supplied'}},['source_id','product_id','product_code','revision','sku_map','media_downloaded','source'])),
         Tool('business.catalog','读取内部商品事实与SKU；选品商品ID不等于内部商品ID。',('research','product','content'),schema({'product_id':ID}),catalog),
         Tool('business.inventory','读取大陆仓、海外仓库存；仓库API未接，未知值不作零，平台库存不作为实物。',('product','ads'),schema({'sku_id':ID,'warehouse_id':ID,'country':{'type':'string','pattern':r'^[A-Z]{2}$'}}),inventory),
         Tool('business.dashboard','读取订单、库存、财务数据库快照及数据完整性。',('product','ads','research'),schema({}),dashboard),
