@@ -61,3 +61,26 @@ def test_duplicate_sku_rejected():
     sku = {'external_id': 'same', 'name': 'Red', 'procurement_cny': '1.00'}
     with pytest.raises(ValueError):
         sample(skus=[sku, sku])
+
+
+def test_research_lookup_and_handoff(isolated):
+    import asyncio
+    from app.operation_tools import build_registry, validate_delivery
+    from app.tool_registry import ExecutionError
+    registry = build_registry()
+    tool = registry.get('research.1688.lookup', 'research')
+    with pytest.raises(ExecutionError):
+        registry.get('research.1688.lookup', 'content')
+    args = {'url': sample().url}
+    missing = asyncio.run(tool.handler({'workspace': 'a'}, args))
+    assert missing['status'] == 'waiting_input'
+    item = import_source('a', sample())
+    result = asyncio.run(tool.handler({'workspace': 'a'}, args))
+    assert result['status'] == 'completed'
+    assert result['data']['product_id'] == item['product_id']
+    assert result['data_verified'] is False
+    validate_delivery(tool.name, result['data'], 'a')
+    with pytest.raises(ExecutionError):
+        validate_delivery(tool.name, result['data'], 'b')
+    other = asyncio.run(tool.handler({'workspace': 'b'}, args))
+    assert other['status'] == 'waiting_input'
