@@ -1,5 +1,7 @@
 """Local, immutable content blocks. Never write to the media catalog."""
 import asyncio
+import re
+import shutil
 import hashlib
 import json
 import logging
@@ -9,7 +11,7 @@ import tempfile
 import threading
 import zipfile
 from contextlib import closing, contextmanager
-from datetime import datetime
+from datetime import datetime, timedelta
 from pathlib import Path
 from uuid import uuid4
 
@@ -33,6 +35,8 @@ def connection():
         CREATE TABLE IF NOT EXISTS blocks(
           id TEXT PRIMARY KEY, kind TEXT NOT NULL, title TEXT NOT NULL,
           data TEXT NOT NULL, star INTEGER DEFAULT 0, created TEXT DEFAULT CURRENT_TIMESTAMP);
+        CREATE TABLE IF NOT EXISTS versions(
+          child TEXT PRIMARY KEY REFERENCES blocks(id), base TEXT REFERENCES blocks(id));
         CREATE TABLE IF NOT EXISTS parts(
           parent TEXT REFERENCES blocks(id), pos INTEGER, child TEXT REFERENCES blocks(id),
           PRIMARY KEY(parent,pos));
@@ -53,12 +57,16 @@ def verify(file, destination):
         manifest = json.loads(z.read('manifest.json'))
         if set(z.namelist()) != set(manifest) | {'manifest.json'}:
             raise ValueError('清单异常')
+        if 'blocks.sqlite3' not in manifest:
+            raise ValueError('缺少数据库校验值')
         for name, checksum in manifest.items():
             if digest(z.read(name)) != checksum:
                 raise ValueError('校验失败')
         with destination.open('xb') as out:
             out.write(z.read('blocks.sqlite3'))
     with closing(sqlite3.connect(destination)) as db:
+        if not {'blocks','parts'} <= {row[0] for row in db.execute("SELECT name FROM sqlite_master WHERE type='table'")}:
+            raise ValueError('缺少积木表')
         if db.execute('PRAGMA integrity_check').fetchall() != [('ok',)] or db.execute('PRAGMA foreign_key_check').fetchall():
             raise ValueError('恢复库异常')
         return db.execute('SELECT count(*) FROM blocks').fetchone()[0]
@@ -100,12 +108,86 @@ def snapshot(force=True):
             return saved.name
 
 
+PATTERN = re.compile(r'cb-([0-9]{8}-[0-9]{6}-[0-9]{6})[.]zip')
+
+
+def history():
+    return sorted((p.name for p in BACKUPS.glob('cb-*.zip')
+                   if PATTERN.fullmatch(p.name) and p.is_file() and not p.is_symlink()), reverse=True) if connected() else []
+
+
+def retention(names, now):
+    keep = set(names[:2])
+    weeks, months = set(), set()
+    for name in names:
+        try:
+            dt = datetime.strptime(name[3:-4], '%Y%m%d-%H%M%S-%f')
+        except ValueError:
+            continue
+        week, month = dt.isocalendar()[:2], (dt.year,dt.month)
+        if (dt >= now-timedelta(days=7) or
+            (week not in weeks and len(weeks)<4) or (month not in months and len(months)<6)):
+            keep.add(name)
+        weeks.add(week)
+        months.add(month)
+    return keep
+
+
+def drill(name, export=False):
+    if name not in history():
+        raise HTTPException(404,'恢复点不可用')
+    with tempfile.TemporaryDirectory() as tmp:
+        path = Path(tmp)/'copy.sqlite3'
+        count = verify(BACKUPS/name,path)
+        if export:
+            dest = HOME/'Recovery'/uuid4().hex
+            dest.mkdir(parents=True,mode=0o700)
+            shutil.copyfile(path,dest/path.name)
+            if digest(path.read_bytes()) != digest((dest/path.name).read_bytes()):
+                raise ValueError('恢复副本校验失败')
+            return {'count':count,'path':str(dest/path.name)}
+        return {'count':count}
+
+
+def health():
+    try:
+        return json.loads((HOME/'health.json').read_text())
+    except (OSError,ValueError):
+        return {}
+
+
+def tick():
+    HOME.mkdir(mode=0o700,parents=True,exist_ok=True)
+    now = datetime.now()
+    state = health()
+    try:
+        latest = snapshot(False)
+        state.update(last=now.isoformat(timespec='seconds'),error='')
+        if state.get('week') != now.strftime('%G-%V'):
+            for name in history():
+                drill(name)
+            state['week'] = now.strftime('%G-%V')
+        if state.get('month') != now.strftime('%Y-%m'):
+            state['count'] = drill(latest)['count']
+            state['month'] = now.strftime('%Y-%m')
+        names = history()
+        for name in set(names)-retention(names,now):
+            archive = BACKUPS/'Archive'
+            archive.mkdir(exist_ok=True)
+            if not (archive/name).exists() and archive.resolve()==archive:
+                (BACKUPS/name).rename(archive/name)
+    except Exception as exc:
+        state['error'] = str(exc)
+        logging.warning('CreBlock backup: %s',exc)
+    tmp = HOME/(uuid4().hex+'.tmp')
+    tmp.write_text(json.dumps(state))
+    tmp.replace(HOME/'health.json')
+
+
 async def worker():
     while True:
         try:
-            await asyncio.to_thread(snapshot, False)
-        except HTTPException:
-            pass
+            await asyncio.to_thread(tick)
         except Exception:
             logging.exception('CreBlock backup failed')
         await asyncio.sleep(900)
@@ -120,6 +202,7 @@ def add(db, kind, title, data, parts=(), key=None):
 
 
 class Draft(BaseModel):
+    base: str | None = None
     title: str = Field(min_length=1,max_length=160)
     text: str = Field(default='',max_length=12000)
     parts: list[str] = Field(default_factory=list,max_length=200)
@@ -140,8 +223,10 @@ def router(scope):
                    for k,t,n,d,f in db.execute('SELECT id,kind,title,data,star FROM blocks ORDER BY rowid DESC')}
             for parent,child in db.execute('SELECT parent,child FROM parts ORDER BY pos'):
                 items[parent]['parts'].append(child)
+            for child,base in db.execute('SELECT child,base FROM versions'):
+                items[child]['base']=base
         online=connected()
-        return dict(items=list(items.values()),online=online,
+        return dict(items=list(items.values()),online=online,history=history(),health=health(),
                     latest=max((p.name for p in BACKUPS.glob('cb-*.zip')),default=None) if online else None)
 
     @api.post('')
@@ -150,7 +235,10 @@ def router(scope):
             raise HTTPException(422,'请填写标题和正文或选择积木')
         try:
             with connection() as db:
-                return add(db,'GRP' if draft.parts else 'TXT',draft.title.strip(),{'文案':draft.text},draft.parts)
+                key=add(db,'GRP' if draft.parts else 'TXT',draft.title.strip(),{'文案':draft.text},draft.parts)
+                if draft.base:
+                    db.execute('INSERT INTO versions VALUES(?,?)',(key,draft.base))
+                return key
         except sqlite3.IntegrityError:
             raise HTTPException(422,'来源积木无效')
 
@@ -164,4 +252,10 @@ def router(scope):
     @api.post('/backup')
     def backup():
         return snapshot()
+    @api.post('/recover/{name}')
+    def recover(name:str):
+        try:
+            return drill(name, True)
+        except (ValueError,KeyError,sqlite3.Error,OSError,zipfile.BadZipFile) as exc:
+            raise HTTPException(422,'恢复失败，请检查磁盘或换用其他恢复点') from exc
     return api
