@@ -1,11 +1,31 @@
 import {useEffect,useState} from 'react'
 import type {Api} from './types'
+import VideoLibrary from './VideoLibrary'
 import './creblock.css'
 
 type Block={base?:string,id:string,kind:string,title:string,parts:string[],star:boolean,data:Record<string,string>}
 type Library={history:string[],health:{last?:string,error?:string,month?:string,week?:string,count?:number},items:Block[],online:boolean,latest:string|null}
-const kinds:Record<string,string>={IDEA:'创意',TXT:'文案',REAL:'实拍',GRP:'组合'}
+const kinds:Record<string,string>={IDEA:'创意',TXT:'口播文案',REAL:'实拍引用',GRP:'组合'}
 export default function CreBlock({api}:{api:Api}){
+ const [view,setView]=useState<'blocks'|'video'|'audio'>('blocks')
+ const sections=[
+  {id:'blocks',label:'创意与积木'},
+  {id:'video',label:'视频'},
+  {id:'audio',label:'音频'},
+ ] as const
+ return <>
+  <h2>CreBlock · 积木工厂</h2>
+  <nav className="database-view-tabs" aria-label="积木工厂分类">
+   {sections.map(section=><button key={section.id} className={view===section.id?'active':''}
+    aria-pressed={view===section.id} onClick={()=>setView(section.id)}>{section.label}</button>)}
+  </nav>
+  <div hidden={view!=='blocks'}><BlockLibrary api={api}/></div>
+  {view==='video'&&<VideoLibrary api={api}/>}
+  {view==='audio'&&<section className="vl"><p>暂无音频积木。原片口播可通过对应的文案时间码查找。</p></section>}
+ </>
+}
+
+function BlockLibrary({api}:{api:Api}){
  const [lib,set]=useState<Library>(),[error,alert]=useState(''),[q,query]=useState(''),[tab,filter]=useState('IDEA')
  const [parts,choose]=useState<string[]>([]),[name,title]=useState(''),[body,write]=useState(''),[busy,wait]=useState(false)
  const [locked,lock]=useState(false)
@@ -22,7 +42,7 @@ export default function CreBlock({api}:{api:Api}){
  useEffect(()=>{void load()},[api])
  const show=items.filter(b=>(tab==='star'?b.star:tab===b.kind)&&JSON.stringify([b,...b.parts.map(k=>byId.get(k))]).toLowerCase().includes(q.trim().toLowerCase()))
  return <section className="vl cb">
- <div className="vl-head"><div><h2>CreBlock · 积木工厂</h2><small>创意中心　/　{items.length} 块素材　·　{!lib?'正在连接本机数据库':lib.online?'Elements 已连接':'硬盘离线，备份暂停'}</small></div>
+ <div className="vl-head"><div><small>创意中心　/　{items.length} 块素材　·　{!lib?'正在连接本机数据库':lib.online?'Elements 已连接':'硬盘离线，备份暂停'}</small></div>
  <div className="vl-tools"><small>{lib?.latest||'暂无可见备份'}</small><button disabled={busy||!lib?.online} onClick={()=>load('/backup',{})}>立即备份</button><button onClick={()=>load()}>刷新</button></div></div>
  {lib?.health?.error&&<p role="alert">自动备份异常 · {lib.health.error}</p>}
  <details><summary>数据安全中心 · 独立恢复副本</summary><p>最后检查 {lib?.health?.last||'尚无记录'}　周检 {lib?.health?.week}　月度恢复演练 {lib?.health?.month}　{lib?.health?.count} 块</p>

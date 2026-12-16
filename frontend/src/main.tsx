@@ -29,7 +29,6 @@ import LegacyPanel from "./LegacyPanel";
 import DatabasePanel from "./DatabasePanel";
 import "./database.css";
 import CreBlock from "./CreBlock";
-import VideoLibrary from "./VideoLibrary";
 
 const dataViews = ["overview", "orders", "inventory", "finance"];
 const pageNames: Record<string, string> = {
@@ -37,7 +36,6 @@ const pageNames: Record<string, string> = {
   operations: "运营任务",
   database: "数据库",
   creblock: "CreBlock · 积木工厂",
-  "video-library": "视频素材数据库",
   notifications: "通知中心",
   overview: "经营总览",
   orders: "订单中心",
@@ -197,7 +195,7 @@ function App() {
     }
     setView(next);
     if (dataViews.includes(next)) setMode("data");
-    else if (["chat","operations","database","notifications","video-library","creblock"].includes(next)) setMode("assistant");
+    else if (["chat","operations","database","notifications","creblock"].includes(next)) setMode("assistant");
     setMobileNav(false);
     setOpenedRun(runId);
     const u = new URL(location.href);
@@ -315,7 +313,6 @@ function App() {
           { id: "operations", title: "任务中心", icon: "tasks" as const },
           { id: "creblock", title: "CreBlock · 积木工厂", icon: "box" as const },
           { id: "database", title: "数据库", icon: "database" as const },
-          { id: "video-library", title: "视频素材数据库", icon: "video" as const },
         ]
       : [
           { id: "overview", title: "经营总览", icon: "grid" as const },
@@ -373,7 +370,7 @@ function App() {
         <nav className="main-nav" aria-label="主导航">
           {mainNav.map((n) => (
             <button
-              className={"nav-item " + (n.id === "video-library" ? "video-subnav " : "") + (view === n.id ? "active" : "")}
+              className={"nav-item " + (view === n.id ? "active" : "")}
               aria-current={view === n.id ? "page" : undefined}
               key={n.id}
               onClick={() => {
@@ -460,7 +457,6 @@ function App() {
               {mode === "assistant" ? "AI 工作台" : "数据工作台"}
             </span>
             <Icon name="chevron" size={12} />
-            {view === "video-library" && <><button className="vl-parent" onClick={()=>navigate("database")}>数据库</button><Icon name="chevron" size={12}/></>}
             <strong>{pageNames[view]}</strong>
             {view === "chat" && role !== "all" && (
               <span className="small-pill">{roleNames[role]}</span>
@@ -835,7 +831,6 @@ function App() {
             </div>
           )}
           {view === "creblock" && <CreBlock api={api}/>}
-          {view === "video-library" && <VideoLibrary api={api}/>}
           {(view === 'database' ||view === 'notifications') && <DatabasePanel api={api} view={view} onNavigate={navigate}/>}
           {view === "operations" && (
             <OperationsPanel api={api} initialRunId={openedRun} />
