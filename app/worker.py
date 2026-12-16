@@ -14,6 +14,9 @@ logger = logging.getLogger(__name__)
 
 
 def process_one():
+    from app import manual_reviews
+    if manual_reviews.process_one():
+        return True
     job = store.claim()
     if not job:
         from app import harness, business_sync, analytics_sources, analytics_sync
@@ -31,6 +34,10 @@ def process_one():
     thread = threading.Thread(target=heartbeat, daemon=True)
     thread.start()
     t = store.get(job['id'], shop=job['shop'])
+    from app import completion_review as cr
+    # Legacy graph is explicitly a mock publication task, not a real Shop write.
+    frozen=cr.brief('按已审批版本完成模拟上架，不进行真实发布','历史模拟上架任务',parameters={k:t[k] for k in ('id','version','product','target_margin') if k in t})
+    t['review_brief']=frozen
     try:
         t['status'] = 'running'
         store.save(t, shop=job['shop'])
@@ -49,6 +56,12 @@ def process_one():
             else:
                 result = graph.invoke({'task': t}, config)
             t = result['task']
+            t['review_brief']=frozen
+            if t['status']=='published':
+                checked=cr.review(frozen,{'legacy':{'data':{k:t[k] for k in ('listing_id','status','copy','price','materials','approved_version','version') if k in t},'evidence':[]}})
+                t['completion_review']=checked
+                if checked['verdict']!='passed':t['status']='review_failed'
+                with store.db(write=True) as conn:cr.record(conn,job['shop'],'legacy:'+t['id'],checked,url='/?view=legacy')
             t.pop('error', None)
     except Exception as exc:
         t['status'] = 'failed'
@@ -62,6 +75,8 @@ def process_one():
 
 
 def main():
+    from app import runtime_health
+    runtime_health.start('worker')
     import sys
     if '--once' in sys.argv:
         process_one()

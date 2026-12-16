@@ -358,6 +358,8 @@ def inventory_view(workspace):
 
 
 async def sync_orders(workspace, body):
+    from app.order_financial_summary import active as summary_active
+    if summary_active(workspace, body.shop_id): raise BusinessError('该店铺已采用新订单同步，旧订单快照不再更新')
     from app import shop_read
     request = shop_read.OrdersQuery(shop_id=body.shop_id, start_date=body.start_date, end_date=body.end_date,timezone=body.timezone)
     result = await shop_read.execute(workspace, 'orders', request)
@@ -378,7 +380,16 @@ async def sync_orders(workspace, body):
 
 def save_finance(workspace, shop_id, order_id, body):
     with store.db(write=True) as conn:
-        o = conn.execute(select(orders).where(orders.c.workspace == workspace, orders.c.shop_id == shop_id, orders.c.order_id == order_id).with_for_update()).mappings().first()
+        from app import order_financial_summary as summary
+        if summary.active(workspace, shop_id, conn):
+            gate = store.get(summary.cutover_id(workspace, shop_id), 'order_summary_cutover', workspace, conn) or {}
+            if gate.get('policy') != summary.POLICY: raise BusinessError('订单汇总版本不一致，请先核验服务加载')
+            current = conn.execute(select(summary.summaries.c.order_currency).where(summary.summaries.c.workspace == workspace,
+                summary.summaries.c.shop_id == shop_id, summary.summaries.c.order_id == order_id).with_for_update()).mappings().first()
+            o = {'id': hashlib.sha256(json.dumps([workspace, shop_id, order_id]).encode()).hexdigest(),
+                'payload': json.dumps({'payment': {'currency': current['order_currency']}})} if current else None
+        else:
+            o = conn.execute(select(orders).where(orders.c.workspace == workspace, orders.c.shop_id == shop_id, orders.c.order_id == order_id).with_for_update()).mappings().first()
         if not o:
             raise BusinessError('请先同步该订单')
         payment = json.loads(o['payload']).get('payment', {})
@@ -395,8 +406,32 @@ def save_finance(workspace, shop_id, order_id, body):
         return {**item, 'payload': body.model_dump(), 'source': 'manual', 'settlement_api_connected': False}
 
 
+def dashboard_order_rows(workspace):
+    from app import order_financial_summary as summary
+    gate_rows = [r for r in store.list_records('order_summary_cutover', workspace) if r.get('status') == 'active']
+    if any(not r.get('shop_id') for r in gate_rows): raise BusinessError('订单数据源切换记录缺少店铺ID，请先核验')
+    activated = [r['shop_id'] for r in gate_rows]
+    if not activated: return list_rows(orders, workspace)
+    with store.db() as conn:
+        if any(r.get('policy') != summary.POLICY for r in gate_rows): raise BusinessError('订单汇总版本不一致，请先核验服务加载')
+        old = conn.execute(select(orders).where(orders.c.workspace == workspace, orders.c.shop_id.not_in(activated))).mappings().all()
+        rows = [dict(v) for v in old]
+        selected = conn.execute(select(summary.summaries.c.shop_id, summary.summaries.c.order_id,
+            summary.summaries.c.order_create_time, summary.summaries.c.order_status,
+            summary.summaries.c.paid_time, summary.summaries.c.order_currency,
+            summary.summaries.c.order_payment_amount, summary.summaries.c.order_observed_at).where(
+                summary.summaries.c.workspace == workspace, summary.summaries.c.shop_id.in_(activated))).mappings()
+        for v in selected:
+            rows.append({'id': hashlib.sha256(json.dumps([workspace, v['shop_id'], v['order_id']]).encode()).hexdigest(),
+                'shop_id': v['shop_id'], 'order_id': v['order_id'], 'create_time': v['order_create_time'],
+                'status': v['order_status'], 'payload': json.dumps({'id': v['order_id'], 'status': v['order_status'],
+                    'paid_time': v['paid_time'], 'payment': {'currency': v['order_currency'], 'total_amount': v['order_payment_amount']}}),
+                'synced_at': v['order_observed_at'], 'source': summary.TABLE_NAME})
+    return rows
+
+
 def dashboard(workspace, **filters):
-    os = list_rows(orders, workspace)
+    os = dashboard_order_rows(workspace)
     fs = {r['id']: r for r in list_rows(financials, workspace)}
     amounts = {};statuses = {};rows = []
     for r in os:

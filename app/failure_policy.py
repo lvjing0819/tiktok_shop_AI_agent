@@ -16,7 +16,7 @@ LOGIC = {'JOB_FAILED', 'SCRIPT_FAILED', 'INVALID_OUTPUT', 'INPUT_LIMIT', 'OUTPUT
          'INVALID_ARGUMENTS', 'UPSTREAM_SCHEMA', 'GATEWAY_RESPONSE_LIMIT'}
 AUTH = {'AUTH_EXPIRED', 'AUTH_REQUIRED', 'PERMISSION_DENIED', 'GATEWAY_AUTH'}
 RESOURCE = {'MEMORY_LIMIT', 'DISK_LIMIT', 'PROCESS_LIMIT', 'CAPACITY_LIMIT', 'RESOURCE_POLICY'}
-ENVIRONMENT = {'RUNTIME_UNAVAILABLE', 'IMAGE_UNAVAILABLE', 'CREATE_FAILED',
+ENVIRONMENT = {'DATABASE_BUSY','DATABASE_ERROR','DATABASE_READ_ONLY','DATABASE_FULL','DATABASE_CORRUPT','DATABASE_CONSTRAINT','RUNTIME_UNAVAILABLE', 'IMAGE_UNAVAILABLE', 'CREATE_FAILED',
                'TOOL_UNAVAILABLE', 'UPSTREAM_NOT_FOUND', 'FILE_KEY_UNAVAILABLE', 'FILE_STORAGE_FAILED'}
 SECURITY = {'AUDIT_INTEGRITY', 'CLEANUP_UNCONFIRMED', 'POLICY_MISMATCH', 'STATE_UNKNOWN',
             'STALE_ATTEMPT', 'CANCELLED', 'TASK_SANDBOX_SCOPE', 'TASK_SANDBOX_CLOSED',
@@ -88,6 +88,9 @@ def exception_data(exc):
     value = getattr(exc, 'observation', None)
     if isinstance(value, dict):
         return dict(value)
+    from app.database_failures import describe
+    database=describe(exc)
+    if database:return {**database,'stopped_confirmed':False,'external_effect':'unknown'}
     code = getattr(exc, 'failure_code', None)
     status = getattr(exc, 'http_status', None)
     delay = getattr(exc, 'retry_after_seconds', None)

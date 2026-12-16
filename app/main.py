@@ -9,7 +9,31 @@ from app import store, model, memory, conversation
 from app.mcp_connection import MCPError
 
 load_dotenv()
-app = FastAPI(title="TikTok Shop Agent Workbench", version="0.8.0")
+import asyncio
+from contextlib import asynccontextmanager, suppress
+
+
+@asynccontextmanager
+async def lifespan(app):
+    async def loop():
+        from app.database_notification_verifier import tick
+        while True:
+            try:await asyncio.to_thread(tick)
+            except Exception:
+                import logging
+                logging.getLogger(__name__).warning('notification_verifier_unavailable')
+            await asyncio.sleep(5)
+    from app import runtime_health
+    runtime_health.start('api')
+    task=asyncio.create_task(loop())
+    try:yield
+    finally:
+        task.cancel()
+        with suppress(asyncio.CancelledError):await task
+        runtime_health.stop('api')
+
+
+app = FastAPI(title="TikTok Shop Agent Workbench", version="0.8.0",lifespan=lifespan)
 
 
 from fastapi.responses import JSONResponse
@@ -374,10 +398,23 @@ app.include_router(shop_router(scope))
 from app.operation_routes import router as operation_router
 from app.business_routes import router as business_router
 app.include_router(operation_router(scope))
+from app.affiliate_routes import router as affiliate_router
+app.include_router(affiliate_router(scope))
 app.include_router(business_router(scope))
 
 from app.analytics_routes import router as analytics_router
 app.include_router(analytics_router(scope))
+from app.order_ledger_routes import router as order_ledger_router
+app.include_router(order_ledger_router(scope))
+from app.finance_capture_routes import router as finance_capture_router
+app.include_router(finance_capture_router(scope))
+from app.system_routes import router as system_router
+app.include_router(system_router(scope))
+from app.affiliate_order_routes import router as affiliate_order_router
+app.include_router(affiliate_order_router(scope))
+
+from app.capture_scheduler_routes import router as capture_scheduler_router
+app.include_router(capture_scheduler_router(scope))
 
 from app.agent_runtime_routes import router as agent_runtime_router
 app.include_router(agent_runtime_router(scope))
@@ -387,8 +424,16 @@ app.include_router(audit_router(scope))
 
 # A production build can be served by the same local API process.
 from pathlib import Path
+from app.database_routes import router as database_router
+app.include_router(database_router(scope))
+
+from app.video_library import router as video_library_router
+app.include_router(video_library_router(scope))
 from fastapi.staticfiles import StaticFiles
 
 frontend_dist = Path(__file__).resolve().parent.parent / "frontend" / "dist"
 if frontend_dist.is_dir():
     app.mount("/", StaticFiles(directory=frontend_dist, html=True), name="workbench")
+
+from app.notification_routes import router as notification_router
+app.include_router(notification_router(scope))

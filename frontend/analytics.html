@@ -4,6 +4,7 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>A-Brain | Agent Hub &amp; TikTok Shop Analytics Pro</title>
+<link rel="stylesheet" href="/src/navigation.css">
     <style>
       @property --border-angle {
         syntax: "<angle>";
@@ -12,7 +13,7 @@
       }
 
       :root {
-        --bg-void: #07080b;
+        --bg-void: var(--ab-bg);
         --mouse-x: 50vw;
         --mouse-y: 45vh;
         --card-pad: 24px;
@@ -1037,7 +1038,11 @@
         cursor: pointer;
       }
 
-      /* KPI 四宫格 */
+      #orderStatusOverview { grid-template-columns: repeat(4,minmax(0,1fr)); }
+      #orderStatusOverview .kpi-val::after { content:' 单';font-size:12px;font-weight:400;color:#a5afbf; }
+      @media(max-width:1100px){#orderStatusOverview{grid-template-columns:repeat(2,minmax(0,1fr));}}
+      @media(max-width:620px){#orderStatusOverview{grid-template-columns:1fr;}}
+      /* 订单汇总与状态卡片 */
       .kpi-grid {
         display: grid;
         grid-template-columns: repeat(auto-fit, minmax(235px, 1fr));
@@ -1392,6 +1397,7 @@
           >
             锁定
           </button>
+          <a href="/shop-authorization.html" class="nav-tab">店铺授权</a>
           <button
             type="button"
             id="settingsBtn"
@@ -1747,9 +1753,8 @@
           id="detailView"
           style="display: flex; flex-direction: column; gap: var(--section-gap)"
         >
-          <!-- 核心 KPI 4 张卡片 -->
-          <div class="kpi-grid">
-            <div
+          <!-- 订单汇总与互斥状态分类 -->
+<div class="kpi-grid order-summary-grid"><div
               style="--accent-rgb: 96, 165, 250"
               class="glass-surface spotlight-card kpi-box"
             >
@@ -1773,82 +1778,7 @@
               >
                 GMV: -- · AOV: --
               </div>
-            </div>
-
-            <div
-              style="--accent-rgb: 52, 211, 153"
-              class="glass-surface spotlight-card kpi-box"
-            >
-              <div class="flowing-border"></div>
-              <div class="dispersion-rim"></div>
-              <div class="kpi-top" style="position: relative; z-index: 3">
-                <span>已签收订单 (Delivered)</span>
-                <span class="mono" style="color: #34d399">DLV</span>
-              </div>
-              <div
-                style="
-                  display: flex;
-                  align-items: baseline;
-                  gap: 10px;
-                  position: relative;
-                  z-index: 3;
-                "
-              >
-                <span class="kpi-val mono" id="kpiDeliveredOrders">--</span>
-                <span
-                  class="mono"
-                  id="kpiDeliveredRate"
-                  style="font-size: 13px; font-weight: 700; color: #34d399"
-                  >--%</span
-                >
-              </div>
-              <div
-                class="kpi-sub mono"
-                id="kpiInTransit"
-                style="position: relative; z-index: 3"
-              >
-                在途/待发: -- 单
-              </div>
-            </div>
-
-            <div
-              style="--accent-rgb: 251, 191, 36"
-              class="glass-surface spotlight-card kpi-box"
-            >
-              <div class="flowing-border"></div>
-              <div class="dispersion-rim"></div>
-              <div class="kpi-top" style="position: relative; z-index: 3">
-                <span>已取消订单</span>
-                <span class="mono" style="color: #fbbf24">ABN</span>
-              </div>
-              <div
-                style="
-                  display: flex;
-                  align-items: baseline;
-                  gap: 10px;
-                  position: relative;
-                  z-index: 3;
-                "
-              >
-                <span
-                  class="kpi-val mono"
-                  id="kpiUnsignedOrders"
-                  style="color: #fbbf24"
-                  >--</span
-                >
-                <span
-                  class="mono"
-                  id="kpiUnsignedRate"
-                  style="font-size: 13px; font-weight: 600; color: #d1d5db"
-                  >--%</span
-                >
-              </div>
-              <div class="kpi-sub" style="position: relative; z-index: 3">
-                在途与待发单独统计，取消不等于物流异常
-              </div>
-            </div>
-
-            <div
+            </div><div
               style="--accent-rgb: 129, 140, 248"
               class="glass-surface spotlight-card kpi-box"
             >
@@ -1872,8 +1802,49 @@
               >
                 标准 -- + 广告 --
               </div>
-            </div>
-          </div>
+            </div></div>
+<p id="orderStatusBalance" class="source-note" role="status">各状态订单数相加等于总订单量；按订单创建周期筛选，状态取最近同步值。</p>
+<div id="orderStatusOverview" class="kpi-grid"><article data-order-status="UNPAID" class="glass-surface spotlight-card kpi-box" style="--accent-rgb:96, 165, 250">
+ <div class="flowing-border"></div><div class="dispersion-rim"></div>
+ <div class="kpi-top" style="position:relative;z-index:3"><span>待付款</span></div>
+ <div style="display:flex;align-items:baseline;gap:18px;position:relative;z-index:3"><div class="kpi-stat"><span class="kpi-stat-label">订单数</span><span class="kpi-val mono" id="kpiStatusUNPAID">—</span></div><div class="kpi-stat"><span class="kpi-stat-label">占总订单</span><span class="mono" id="kpiStatusUNPAIDRate">—</span></div></div>
+ <p class="kpi-sub" style="position:relative;z-index:3">下单后尚未完成付款</p></article><article data-order-status="ON_HOLD" class="glass-surface spotlight-card kpi-box" style="--accent-rgb:96, 165, 250">
+ <div class="flowing-border"></div><div class="dispersion-rim"></div>
+ <div class="kpi-top" style="position:relative;z-index:3"><span>付款后等待期</span></div>
+ <div style="display:flex;align-items:baseline;gap:18px;position:relative;z-index:3"><div class="kpi-stat"><span class="kpi-stat-label">订单数</span><span class="kpi-val mono" id="kpiStatusON_HOLD">—</span></div><div class="kpi-stat"><span class="kpi-stat-label">占总订单</span><span class="mono" id="kpiStatusON_HOLDRate">—</span></div></div>
+ <p class="kpi-sub" style="position:relative;z-index:3">平台等待期内，暂不可发货</p></article><article data-order-status="AWAITING_SHIPMENT" class="glass-surface spotlight-card kpi-box" style="--accent-rgb:96, 165, 250">
+ <div class="flowing-border"></div><div class="dispersion-rim"></div>
+ <div class="kpi-top" style="position:relative;z-index:3"><span>待发货</span></div>
+ <div style="display:flex;align-items:baseline;gap:18px;position:relative;z-index:3"><div class="kpi-stat"><span class="kpi-stat-label">订单数</span><span class="kpi-val mono" id="kpiStatusAWAITING_SHIPMENT">—</span></div><div class="kpi-stat"><span class="kpi-stat-label">占总订单</span><span class="mono" id="kpiStatusAWAITING_SHIPMENTRate">—</span></div></div>
+ <p class="kpi-sub" style="position:relative;z-index:3">尚未安排发货</p></article><article data-order-status="PARTIALLY_SHIPPING" class="glass-surface spotlight-card kpi-box hidden" style="--accent-rgb:96, 165, 250">
+ <div class="flowing-border"></div><div class="dispersion-rim"></div>
+ <div class="kpi-top" style="position:relative;z-index:3"><span>部分发货／未发齐</span></div>
+ <div style="display:flex;align-items:baseline;gap:18px;position:relative;z-index:3"><div class="kpi-stat"><span class="kpi-stat-label">订单数</span><span class="kpi-val mono" id="kpiStatusPARTIALLY_SHIPPING">—</span></div><div class="kpi-stat"><span class="kpi-stat-label">占总订单</span><span class="mono" id="kpiStatusPARTIALLY_SHIPPINGRate">—</span></div></div>
+ <p class="kpi-sub" style="position:relative;z-index:3">仅部分商品已安排发货，整单计一次</p></article><article data-order-status="AWAITING_COLLECTION" class="glass-surface spotlight-card kpi-box" style="--accent-rgb:96, 165, 250">
+ <div class="flowing-border"></div><div class="dispersion-rim"></div>
+ <div class="kpi-top" style="position:relative;z-index:3"><span>待揽收</span></div>
+ <div style="display:flex;align-items:baseline;gap:18px;position:relative;z-index:3"><div class="kpi-stat"><span class="kpi-stat-label">订单数</span><span class="kpi-val mono" id="kpiStatusAWAITING_COLLECTION">—</span></div><div class="kpi-stat"><span class="kpi-stat-label">占总订单</span><span class="mono" id="kpiStatusAWAITING_COLLECTIONRate">—</span></div></div>
+ <p class="kpi-sub" style="position:relative;z-index:3">已安排发货，等待物流商揽收</p></article><article data-order-status="IN_TRANSIT" class="glass-surface spotlight-card kpi-box" style="--accent-rgb:96, 165, 250">
+ <div class="flowing-border"></div><div class="dispersion-rim"></div>
+ <div class="kpi-top" style="position:relative;z-index:3"><span>运输中</span></div>
+ <div style="display:flex;align-items:baseline;gap:18px;position:relative;z-index:3"><div class="kpi-stat"><span class="kpi-stat-label">订单数</span><span class="kpi-val mono" id="kpiStatusIN_TRANSIT">—</span></div><div class="kpi-stat"><span class="kpi-stat-label">占总订单</span><span class="mono" id="kpiStatusIN_TRANSITRate">—</span></div></div>
+ <p class="kpi-sub" style="position:relative;z-index:3">物流商已揽收，正在运输配送</p></article><article data-order-status="DELIVERED" class="glass-surface spotlight-card kpi-box" style="--accent-rgb:52, 211, 153">
+ <div class="flowing-border"></div><div class="dispersion-rim"></div>
+ <div class="kpi-top" style="position:relative;z-index:3"><span>已签收未完成</span></div>
+ <div style="display:flex;align-items:baseline;gap:18px;position:relative;z-index:3"><div class="kpi-stat"><span class="kpi-stat-label">订单数</span><span class="kpi-val mono" id="kpiDeliveredOrders">—</span></div><div class="kpi-stat"><span class="kpi-stat-label">占总订单</span><span class="mono" id="kpiDeliveredRate">—</span></div></div>
+ <p class="kpi-sub" style="position:relative;z-index:3">已送达，订单状态尚未完成；不代表未结算</p></article><article data-order-status="COMPLETED" class="glass-surface spotlight-card kpi-box" style="--accent-rgb:52, 211, 153">
+ <div class="flowing-border"></div><div class="dispersion-rim"></div>
+ <div class="kpi-top" style="position:relative;z-index:3"><span>已完成</span></div>
+ <div style="display:flex;align-items:baseline;gap:18px;position:relative;z-index:3"><div class="kpi-stat"><span class="kpi-stat-label">订单数</span><span class="kpi-val mono" id="kpiStatusCOMPLETED">—</span></div><div class="kpi-stat"><span class="kpi-stat-label">占总订单</span><span class="mono" id="kpiStatusCOMPLETEDRate">—</span></div></div>
+ <p class="kpi-sub" style="position:relative;z-index:3">平台订单流程已完成，不等于已结算到账</p></article><article data-order-status="CANCELLED" class="glass-surface spotlight-card kpi-box" style="--accent-rgb:251, 191, 36">
+ <div class="flowing-border"></div><div class="dispersion-rim"></div>
+ <div class="kpi-top" style="position:relative;z-index:3"><span>已取消</span></div>
+ <div style="display:flex;align-items:baseline;gap:18px;position:relative;z-index:3"><div class="kpi-stat"><span class="kpi-stat-label">订单数</span><span class="kpi-val mono" id="kpiUnsignedOrders">—</span></div><div class="kpi-stat"><span class="kpi-stat-label">占总订单</span><span class="mono" id="kpiUnsignedRate">—</span></div></div>
+ <p class="kpi-sub" style="position:relative;z-index:3">已取消，不等于物流异常或退款数量</p></article><article data-order-status="OTHER" class="glass-surface spotlight-card kpi-box hidden" style="--accent-rgb:251, 191, 36">
+ <div class="flowing-border"></div><div class="dispersion-rim"></div>
+ <div class="kpi-top" style="position:relative;z-index:3"><span>状态待核查</span></div>
+ <div style="display:flex;align-items:baseline;gap:18px;position:relative;z-index:3"><div class="kpi-stat"><span class="kpi-stat-label">订单数</span><span class="kpi-val mono" id="kpiStatusOTHER">—</span></div><div class="kpi-stat"><span class="kpi-stat-label">占总订单</span><span class="mono" id="kpiStatusOTHERRate">—</span></div></div>
+ <p class="kpi-sub" style="position:relative;z-index:3">平台状态缺失或暂未识别，需核查</p></article></div>
 
           <!-- 模块 04：订单业财一体对账 -->
           <article
@@ -1888,8 +1859,7 @@
                 <span class="section-tag">MODULE 04 · 订单业财一体对账</span>
                 <h2 class="section-title">结算流水、费用结构与订单明细</h2>
                 <p class="section-desc">
-                  按 UTC
-                  账单生成日期统计，保留平台原始正负号；点击费用可查看对应订单。净结算不是利润或银行逐单到账。
+                  按订单创建日期归属，结算含周期外流水；保留平台原始正负号；点击费用可查看对应订单。净结算不是利润或银行逐单到账。
                 </p>
               </div>
               <div class="badge-row">
@@ -2061,7 +2031,7 @@
                     "
                   >
                     <strong style="font-size: 14px"
-                      >账单支付状态与调整流水</strong
+                      >订单创建期结算说明</strong
                     >
                     <span
                       class="mono"
@@ -2664,8 +2634,7 @@
               >
               <h2 class="section-title">已授权店铺结算与佣金横向对比</h2>
               <p class="section-desc">
-                按每家店铺原币展示，不直接相加不同币种；结算按 UTC
-                账单日期，订单按当地创建日期。
+                按每家店铺原币展示，不直接相加不同币种；结算按所属订单创建日期，订单按当地创建日期。
               </p>
             </div>
           </div>

@@ -1,0 +1,3298 @@
+{
+  "*.workspace": {
+    "name": "工作区",
+    "source": "project_api_terminology"
+  },
+  "*.shop": {
+    "name": "工作区关联标识",
+    "source": "project_api_terminology"
+  },
+  "*.shop_id": {
+    "name": "店铺标识",
+    "source": "project_api_terminology"
+  },
+  "*.id": {
+    "name": "平台记录标识",
+    "source": "project_api_terminology"
+  },
+  "*.order_id": {
+    "name": "订单标识",
+    "source": "project_api_terminology"
+  },
+  "*.line_item_id": {
+    "name": "订单商品明细标识",
+    "source": "project_api_terminology"
+  },
+  "*.sku_id": {
+    "name": "SKU标识",
+    "source": "project_api_terminology"
+  },
+  "*.seller_sku": {
+    "name": "商家SKU编码",
+    "source": "project_api_terminology"
+  },
+  "*.create_time": {
+    "name": "创建时间",
+    "source": "project_api_terminology"
+  },
+  "*.order_create_time": {
+    "name": "订单创建时间",
+    "source": "project_api_terminology"
+  },
+  "*.status": {
+    "name": "订单状态",
+    "source": "project_api_terminology"
+  },
+  "*.state": {
+    "name": "处理状态",
+    "source": "project_api_terminology"
+  },
+  "*.sealed": {
+    "name": "加密原始内容",
+    "source": "project_api_terminology"
+  },
+  "*.content_hash": {
+    "name": "原始内容校验值",
+    "source": "project_api_terminology"
+  },
+  "*.source_hash": {
+    "name": "来源数据校验值",
+    "source": "project_api_terminology"
+  },
+  "*.observed_at": {
+    "name": "本地保存／更新观察时间",
+    "source": "project_api_terminology"
+  },
+  "*.updated_at": {
+    "name": "更新时间",
+    "source": "project_api_terminology"
+  },
+  "*.created_at": {
+    "name": "创建时间",
+    "source": "project_api_terminology"
+  },
+  "*.calculated_at": {
+    "name": "汇总计算时间",
+    "source": "project_api_terminology"
+  },
+  "*.retrieved_at": {
+    "name": "读取时间",
+    "source": "project_api_terminology"
+  },
+  "*.synced_at": {
+    "name": "同步时间",
+    "source": "project_api_terminology"
+  },
+  "*.source": {
+    "name": "数据来源",
+    "source": "project_api_terminology"
+  },
+  "*.source_id": {
+    "name": "来源记录ID",
+    "source": "project_api_terminology"
+  },
+  "*.statement_id": {
+    "name": "结算单标识",
+    "source": "project_api_terminology"
+  },
+  "*.transaction_id": {
+    "name": "财务流水标识",
+    "source": "project_api_terminology"
+  },
+  "*.transaction_type": {
+    "name": "API交易类型",
+    "source": "project_api_terminology"
+  },
+  "*.type": {
+    "name": "交易类型",
+    "source": "project_api_terminology"
+  },
+  "*.currency": {
+    "name": "币种",
+    "source": "project_api_terminology"
+  },
+  "*.quantity": {
+    "name": "数量",
+    "source": "project_api_terminology"
+  },
+  "*.product_id": {
+    "name": "商品标识",
+    "source": "project_api_terminology"
+  },
+  "*.product_name": {
+    "name": "商品名称",
+    "source": "project_api_terminology"
+  },
+  "*.sku_name": {
+    "name": "SKU名称",
+    "source": "project_api_terminology"
+  },
+  "*.name": {
+    "name": "名称",
+    "source": "project_api_terminology"
+  },
+  "*.base_revenue_amount": {
+    "name": "基础收入",
+    "source": "project_api_terminology"
+  },
+  "*.base_fee_tax_amount": {
+    "name": "基础费用及税费",
+    "source": "project_api_terminology"
+  },
+  "*.base_shipping_cost_amount": {
+    "name": "基础运费",
+    "source": "project_api_terminology"
+  },
+  "*.base_settlement_amount": {
+    "name": "基础净结算",
+    "source": "project_api_terminology"
+  },
+  "*.base_statement_id": {
+    "name": "基础结算单ID",
+    "source": "project_api_terminology"
+  },
+  "*.adjustment_amount": {
+    "name": "调整金额合计",
+    "source": "project_api_terminology"
+  },
+  "*.adjustment_type": {
+    "name": "调整类型",
+    "source": "project_api_terminology"
+  },
+  "*.adjustment_statement_id": {
+    "name": "调整结算单ID",
+    "source": "project_api_terminology"
+  },
+  "*.adjustment_details": {
+    "name": "逐条调整明细列表",
+    "source": "project_api_terminology"
+  },
+  "*.net_settlement_amount": {
+    "name": "合计净结算",
+    "source": "project_api_terminology"
+  },
+  "*.kind": {
+    "name": "记录类别",
+    "source": "project_api_terminology"
+  },
+  "*.payload": {
+    "name": "结构化内容",
+    "source": "project_api_terminology"
+  },
+  "*.revision": {
+    "name": "版本号",
+    "source": "project_api_terminology"
+  },
+  "*.code": {
+    "name": "SKU编码／原因代码",
+    "source": "project_api_terminology"
+  },
+  "*.facts": {
+    "name": "商品业务事实",
+    "source": "project_api_terminology"
+  },
+  "*.warehouse_id": {
+    "name": "仓库标识",
+    "source": "project_api_terminology"
+  },
+  "*.country": {
+    "name": "国家代码",
+    "source": "project_api_terminology"
+  },
+  "*.on_hand": {
+    "name": "实物现货数量",
+    "source": "project_api_terminology"
+  },
+  "*.warehouse_reserved": {
+    "name": "仓库预留数量",
+    "source": "project_api_terminology"
+  },
+  "*.safety_stock": {
+    "name": "安全库存",
+    "source": "project_api_terminology"
+  },
+  "*.lease": {
+    "name": "租约到期时间",
+    "source": "project_api_terminology"
+  },
+  "*.token": {
+    "name": "令牌",
+    "source": "project_api_terminology"
+  },
+  "*.day": {
+    "name": "统计日期",
+    "source": "project_api_terminology"
+  },
+  "*.zone": {
+    "name": "店铺时区",
+    "source": "project_api_terminology"
+  },
+  "*.complete": {
+    "name": "数据完整性标识",
+    "source": "project_api_terminology"
+  },
+  "*.evidence": {
+    "name": "来源证据",
+    "source": "project_api_terminology"
+  },
+  "*.run_id": {
+    "name": "关联运行ID",
+    "source": "project_api_terminology"
+  },
+  "*.event_id": {
+    "name": "事件ID",
+    "source": "project_api_terminology"
+  },
+  "*.seq": {
+    "name": "审计序号",
+    "source": "project_api_terminology"
+  },
+  "*.event_hash": {
+    "name": "当前事件校验值",
+    "source": "project_api_terminology"
+  },
+  "*.prev_hash": {
+    "name": "前序事件校验值",
+    "source": "project_api_terminology"
+  },
+  "*.mac": {
+    "name": "消息认证码",
+    "source": "project_api_terminology"
+  },
+  "*.key_id": {
+    "name": "签名密钥标识",
+    "source": "project_api_terminology"
+  },
+  "*.workspace_id": {
+    "name": "工作区标识",
+    "source": "project_api_terminology"
+  },
+  "*.authentication_required": {
+    "name": "是否需要身份验证",
+    "source": "project_api_terminology"
+  },
+  "*.buyer_email": {
+    "name": "买家邮箱",
+    "source": "project_api_terminology"
+  },
+  "*.buyer_message": {
+    "name": "买家留言",
+    "source": "project_api_terminology"
+  },
+  "*.cancel_order_sla_time": {
+    "name": "取消订单时限",
+    "source": "project_api_terminology"
+  },
+  "*.cancel_reason": {
+    "name": "取消原因",
+    "source": "project_api_terminology"
+  },
+  "*.cancel_time": {
+    "name": "取消时间",
+    "source": "project_api_terminology"
+  },
+  "*.cancellation_initiator": {
+    "name": "取消发起方",
+    "source": "project_api_terminology"
+  },
+  "*.channel_entity_national_registry_id": {
+    "name": "渠道主体国家登记标识",
+    "source": "project_api_terminology"
+  },
+  "*.collection_due_time": {
+    "name": "揽收截止时间",
+    "source": "project_api_terminology"
+  },
+  "*.collection_time": {
+    "name": "实际揽收时间",
+    "source": "project_api_terminology"
+  },
+  "*.commerce_platform": {
+    "name": "交易平台",
+    "source": "project_api_terminology"
+  },
+  "*.delivery_option_id": {
+    "name": "配送选项标识",
+    "source": "project_api_terminology"
+  },
+  "*.delivery_option_name": {
+    "name": "配送选项名称",
+    "source": "project_api_terminology"
+  },
+  "*.delivery_type": {
+    "name": "配送类型",
+    "source": "project_api_terminology"
+  },
+  "*.delivery_time": {
+    "name": "送达时间",
+    "source": "project_api_terminology"
+  },
+  "*.fast_collection_sla_time": {
+    "name": "快速揽收时限",
+    "source": "project_api_terminology"
+  },
+  "*.fast_rts_sla_time": {
+    "name": "快速备货时限",
+    "source": "project_api_terminology"
+  },
+  "*.fulfillment_type": {
+    "name": "履约类型",
+    "source": "project_api_terminology"
+  },
+  "*.has_updated_recipient_address": {
+    "name": "收件地址是否已更新",
+    "source": "project_api_terminology"
+  },
+  "*.is_buyer_request_cancel": {
+    "name": "买家是否申请取消",
+    "source": "project_api_terminology"
+  },
+  "*.is_cod": {
+    "name": "是否货到付款",
+    "source": "project_api_terminology"
+  },
+  "*.is_on_hold_order": {
+    "name": "是否暂挂订单",
+    "source": "project_api_terminology"
+  },
+  "*.is_refundable_sample": {
+    "name": "是否可退款样品",
+    "source": "project_api_terminology"
+  },
+  "*.is_replacement_order": {
+    "name": "是否补发订单",
+    "source": "project_api_terminology"
+  },
+  "*.is_sample_order": {
+    "name": "是否样品订单",
+    "source": "project_api_terminology"
+  },
+  "*.order_type": {
+    "name": "订单类型",
+    "source": "project_api_terminology"
+  },
+  "*.packages": {
+    "name": "包裹列表",
+    "source": "project_api_terminology"
+  },
+  "*.package_id": {
+    "name": "包裹标识",
+    "source": "project_api_terminology"
+  },
+  "*.paid_time": {
+    "name": "支付时间",
+    "source": "project_api_terminology"
+  },
+  "*.payment": {
+    "name": "支付信息",
+    "source": "project_api_terminology"
+  },
+  "*.buyer_service_fee": {
+    "name": "买家服务费",
+    "source": "project_api_terminology"
+  },
+  "*.original_shipping_fee": {
+    "name": "原始运费",
+    "source": "project_api_terminology"
+  },
+  "*.original_total_product_price": {
+    "name": "原始商品总价",
+    "source": "project_api_terminology"
+  },
+  "*.platform_discount": {
+    "name": "平台优惠",
+    "source": "project_api_terminology"
+  },
+  "*.product_tax": {
+    "name": "商品税费",
+    "source": "project_api_terminology"
+  },
+  "*.seller_discount": {
+    "name": "商家优惠",
+    "source": "project_api_terminology"
+  },
+  "*.shipping_fee": {
+    "name": "运费",
+    "source": "project_api_terminology"
+  },
+  "*.shipping_fee_cofunded_discount": {
+    "name": "共同承担的运费优惠",
+    "source": "project_api_terminology"
+  },
+  "*.shipping_fee_platform_discount": {
+    "name": "平台运费优惠",
+    "source": "project_api_terminology"
+  },
+  "*.shipping_fee_seller_discount": {
+    "name": "商家运费优惠",
+    "source": "project_api_terminology"
+  },
+  "*.shipping_fee_tax": {
+    "name": "运费税费",
+    "source": "project_api_terminology"
+  },
+  "*.sub_total": {
+    "name": "小计",
+    "source": "project_api_terminology"
+  },
+  "*.tax": {
+    "name": "税费",
+    "source": "project_api_terminology"
+  },
+  "*.total_amount": {
+    "name": "总金额",
+    "source": "project_api_terminology"
+  },
+  "*.payment_auth_code": {
+    "name": "支付授权码",
+    "source": "project_api_terminology"
+  },
+  "*.payment_method_code": {
+    "name": "支付方式代码",
+    "source": "project_api_terminology"
+  },
+  "*.payment_method_name": {
+    "name": "支付方式名称",
+    "source": "project_api_terminology"
+  },
+  "*.recipient_address": {
+    "name": "收件地址信息",
+    "source": "project_api_terminology"
+  },
+  "*.address_detail": {
+    "name": "地址详情",
+    "source": "project_api_terminology"
+  },
+  "*.address_line1": {
+    "name": "地址第一行",
+    "source": "project_api_terminology"
+  },
+  "*.address_line2": {
+    "name": "地址第二行",
+    "source": "project_api_terminology"
+  },
+  "*.address_line3": {
+    "name": "地址第三行",
+    "source": "project_api_terminology"
+  },
+  "*.address_line4": {
+    "name": "地址第四行",
+    "source": "project_api_terminology"
+  },
+  "*.delivery_preferences": {
+    "name": "配送偏好",
+    "source": "project_api_terminology"
+  },
+  "*.drop_off_location": {
+    "name": "投递位置",
+    "source": "project_api_terminology"
+  },
+  "*.district_info": {
+    "name": "行政区划信息",
+    "source": "project_api_terminology"
+  },
+  "*.address_level": {
+    "name": "行政区划层级",
+    "source": "project_api_terminology"
+  },
+  "*.address_level_name": {
+    "name": "行政区划层级名称",
+    "source": "project_api_terminology"
+  },
+  "*.address_name": {
+    "name": "行政区划名称",
+    "source": "project_api_terminology"
+  },
+  "*.iso_code": {
+    "name": "ISO代码",
+    "source": "project_api_terminology"
+  },
+  "*.first_name": {
+    "name": "名字",
+    "source": "project_api_terminology"
+  },
+  "*.first_name_local_script": {
+    "name": "本地文字名字",
+    "source": "project_api_terminology"
+  },
+  "*.last_name": {
+    "name": "姓氏",
+    "source": "project_api_terminology"
+  },
+  "*.last_name_local_script": {
+    "name": "本地文字姓氏",
+    "source": "project_api_terminology"
+  },
+  "*.full_address": {
+    "name": "完整地址",
+    "source": "project_api_terminology"
+  },
+  "*.phone_number": {
+    "name": "电话号码",
+    "source": "project_api_terminology"
+  },
+  "*.postal_code": {
+    "name": "邮政编码",
+    "source": "project_api_terminology"
+  },
+  "*.region_code": {
+    "name": "地区代码",
+    "source": "project_api_terminology"
+  },
+  "*.request_cancel_time": {
+    "name": "申请取消时间",
+    "source": "project_api_terminology"
+  },
+  "*.rts_sla_time": {
+    "name": "备货时限",
+    "source": "project_api_terminology"
+  },
+  "*.rts_time": {
+    "name": "备货完成时间",
+    "source": "project_api_terminology"
+  },
+  "*.shipping_due_time": {
+    "name": "发货截止时间",
+    "source": "project_api_terminology"
+  },
+  "*.shipping_provider": {
+    "name": "物流服务商",
+    "source": "project_api_terminology"
+  },
+  "*.shipping_provider_id": {
+    "name": "物流服务商标识",
+    "source": "project_api_terminology"
+  },
+  "*.shipping_provider_name": {
+    "name": "物流服务商名称",
+    "source": "project_api_terminology"
+  },
+  "*.shipping_type": {
+    "name": "运输类型",
+    "source": "project_api_terminology"
+  },
+  "*.tracking_number": {
+    "name": "运单号",
+    "source": "project_api_terminology"
+  },
+  "*.tts_sla_time": {
+    "name": "交运时限",
+    "source": "project_api_terminology"
+  },
+  "*.update_time": {
+    "name": "平台更新时间",
+    "source": "project_api_terminology"
+  },
+  "*.user_id": {
+    "name": "用户标识",
+    "source": "project_api_terminology"
+  },
+  "*.display_status": {
+    "name": "商品展示状态",
+    "source": "project_api_terminology"
+  },
+  "*.gift_retail_price": {
+    "name": "赠品零售价",
+    "source": "project_api_terminology"
+  },
+  "*.is_gift": {
+    "name": "是否赠品",
+    "source": "project_api_terminology"
+  },
+  "*.original_price": {
+    "name": "原价",
+    "source": "project_api_terminology"
+  },
+  "*.package_status": {
+    "name": "包裹状态",
+    "source": "project_api_terminology"
+  },
+  "*.sale_price": {
+    "name": "成交价",
+    "source": "project_api_terminology"
+  },
+  "*.shipping_vat_amount": {
+    "name": "运费增值税金额",
+    "source": "project_api_terminology"
+  },
+  "*.shipping_vat_rate": {
+    "name": "运费增值税税率",
+    "source": "project_api_terminology"
+  },
+  "*.sku_image": {
+    "name": "SKU图片",
+    "source": "project_api_terminology"
+  },
+  "*.sku_type": {
+    "name": "SKU类型",
+    "source": "project_api_terminology"
+  },
+  "*.record": {
+    "name": "平台原始记录",
+    "source": "project_api_terminology"
+  },
+  "*.context": {
+    "name": "查询上下文",
+    "source": "project_api_terminology"
+  },
+  "*.sku_transactions": {
+    "name": "SKU财务明细",
+    "source": "project_api_terminology"
+  },
+  "*.fee_tax_amount": {
+    "name": "SKU费用及税费金额",
+    "source": "project_api_terminology"
+  },
+  "*.fee_and_tax_amount": {
+    "name": "订单费用及税费金额",
+    "source": "project_api_terminology"
+  },
+  "*.revenue_amount": {
+    "name": "收入金额",
+    "source": "project_api_terminology"
+  },
+  "*.settlement_amount": {
+    "name": "净结算金额",
+    "source": "project_api_terminology"
+  },
+  "*.shipping_cost_amount": {
+    "name": "物流费用金额",
+    "source": "project_api_terminology"
+  },
+  "*.fee_tax_breakdown": {
+    "name": "费用及税费明细",
+    "source": "project_api_terminology"
+  },
+  "*.fee": {
+    "name": "费用",
+    "source": "project_api_terminology"
+  },
+  "*.revenue_breakdown": {
+    "name": "收入明细",
+    "source": "project_api_terminology"
+  },
+  "*.shipping_cost_breakdown": {
+    "name": "物流费用明细",
+    "source": "project_api_terminology"
+  },
+  "*.total_count": {
+    "name": "总记录数",
+    "source": "project_api_terminology"
+  },
+  "*.supplementary_component": {
+    "name": "补充费用组成",
+    "source": "project_api_terminology"
+  },
+  "*.affiliate_commission_amount": {
+    "name": "联盟佣金",
+    "source": "project_api_terminology"
+  },
+  "*.affiliate_ads_commission_amount": {
+    "name": "联盟广告佣金",
+    "source": "project_api_terminology"
+  },
+  "*.affiliate_commission_amount_before_pit": {
+    "name": "扣除个人所得税前联盟佣金",
+    "source": "project_api_terminology"
+  },
+  "*.affiliate_commission_deposit": {
+    "name": "联盟佣金暂存额",
+    "source": "project_api_terminology"
+  },
+  "*.affiliate_commission_release": {
+    "name": "联盟佣金释放额",
+    "source": "project_api_terminology"
+  },
+  "*.affiliate_partner_commission_amount": {
+    "name": "联盟合作伙伴佣金",
+    "source": "project_api_terminology"
+  },
+  "*.platform_commission_amount": {
+    "name": "平台佣金",
+    "source": "project_api_terminology"
+  },
+  "*.transaction_fee_amount": {
+    "name": "交易手续费",
+    "source": "project_api_terminology"
+  },
+  "*.refund_administration_fee_amount": {
+    "name": "退款管理费",
+    "source": "project_api_terminology"
+  },
+  "*.subtotal_before_discount_amount": {
+    "name": "优惠前商品小计",
+    "source": "project_api_terminology"
+  },
+  "*.refund_subtotal_before_discount_amount": {
+    "name": "优惠前退款小计",
+    "source": "project_api_terminology"
+  },
+  "*.seller_discount_amount": {
+    "name": "商家优惠金额",
+    "source": "project_api_terminology"
+  },
+  "*.seller_discount_refund_amount": {
+    "name": "商家优惠返还金额",
+    "source": "project_api_terminology"
+  },
+  "*.actual_shipping_fee_amount": {
+    "name": "实际运费",
+    "source": "project_api_terminology"
+  },
+  "*.customer_paid_shipping_fee_amount": {
+    "name": "买家支付运费",
+    "source": "project_api_terminology"
+  },
+  "*.return_shipping_fee_amount": {
+    "name": "退货运费",
+    "source": "project_api_terminology"
+  },
+  "*.referral_fee_amount": {
+    "name": "推荐服务费",
+    "source": "project_api_terminology"
+  },
+  "*.total": {
+    "name": "合计",
+    "source": "project_api_terminology"
+  },
+  "*.fields": {
+    "name": "字段列表",
+    "source": "project_api_terminology"
+  },
+  "*.enabled": {
+    "name": "是否启用",
+    "source": "project_api_terminology"
+  },
+  "*.version": {
+    "name": "版本",
+    "source": "project_api_terminology"
+  },
+  "platform_order_headers_v1.fast_rts_sla_time": {
+    "name": "快速备货时限",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "platform_order_headers_v1.payment.retail_delivery_fee": {
+    "name": "零售配送费用",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "platform_order_headers_v1.recipient_address.delivery_preferences.drop_off_location": {
+    "name": "投递位置",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "platform_order_headers_v1.packages": {
+    "name": "包裹列表",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "platform_order_headers_v1.content_hash": {
+    "name": "原始内容校验值",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "platform_order_headers_v1.payment.product_tax": {
+    "name": "商品税费",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "platform_order_headers_v1.payment.shipping_fee_cofunded_discount": {
+    "name": "共同承担的运费优惠",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "platform_order_headers_v1.recipient_address.address_detail": {
+    "name": "地址详情",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "platform_order_headers_v1.recipient_address.district_info[].address_level_name": {
+    "name": "行政区划层级名称",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "platform_order_headers_v1.delivery_option_name": {
+    "name": "配送选项名称",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "platform_order_headers_v1.collection_due_time": {
+    "name": "揽收截止时间",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "platform_order_headers_v1.workspace": {
+    "name": "工作区",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "platform_order_headers_v1.recipient_address.address_line2": {
+    "name": "地址第二行",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "platform_order_headers_v1.recipient_address.district_info[].address_name": {
+    "name": "行政区划名称",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "platform_order_headers_v1.tts_sla_time": {
+    "name": "交运时限",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "platform_order_headers_v1.authentication_required": {
+    "name": "是否需要身份验证",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "platform_order_headers_v1.warehouse_id": {
+    "name": "仓库标识",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "platform_order_headers_v1.buyer_message": {
+    "name": "买家留言",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "platform_order_headers_v1.recipient_address.district_info[].address_level": {
+    "name": "行政区划层级",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "platform_order_headers_v1.payment.original_shipping_fee": {
+    "name": "原始运费",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "platform_order_headers_v1.is_refundable_sample": {
+    "name": "是否可退款样品",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "platform_order_headers_v1.update_time": {
+    "name": "平台更新时间",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "platform_order_headers_v1.payment.buyer_service_fee": {
+    "name": "买家服务费",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "platform_order_headers_v1.is_buyer_request_cancel": {
+    "name": "买家是否申请取消",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "platform_order_headers_v1.buyer_email": {
+    "name": "买家邮箱",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "platform_order_headers_v1.recipient_address.postal_code": {
+    "name": "邮政编码",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "platform_order_headers_v1.rts_time": {
+    "name": "备货完成时间",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "platform_order_headers_v1.payment.item_insurance_fee": {
+    "name": "商品保险费用",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "platform_order_headers_v1.shipping_provider": {
+    "name": "物流服务商",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "platform_order_headers_v1.recipient_address.district_info": {
+    "name": "行政区划信息",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "platform_order_headers_v1.recipient_address.delivery_preferences": {
+    "name": "配送偏好",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "platform_order_headers_v1.payment.original_total_product_price": {
+    "name": "原始商品总价",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "platform_order_headers_v1.is_cod": {
+    "name": "是否货到付款",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "platform_order_headers_v1.status": {
+    "name": "订单状态",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "platform_order_headers_v1.collection_time": {
+    "name": "实际揽收时间",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "platform_order_headers_v1.order_type": {
+    "name": "订单类型",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "platform_order_headers_v1.shop_id": {
+    "name": "店铺标识",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "platform_order_headers_v1.payment.shipping_fee_seller_discount": {
+    "name": "商家运费优惠",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "platform_order_headers_v1.cancel_time": {
+    "name": "取消时间",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "platform_order_headers_v1.recipient_address.first_name": {
+    "name": "名字",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "platform_order_headers_v1.recipient_address.last_name_local_script": {
+    "name": "本地文字姓氏",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "platform_order_headers_v1.paid_time": {
+    "name": "支付时间",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "platform_order_headers_v1.recipient_address.full_address": {
+    "name": "完整地址",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "platform_order_headers_v1.recipient_address.region_code": {
+    "name": "地区代码",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "platform_order_headers_v1.recipient_address.address_line4": {
+    "name": "地址第四行",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "platform_order_headers_v1.payment": {
+    "name": "支付信息",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "platform_order_headers_v1.recipient_address.address_line3": {
+    "name": "地址第三行",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "platform_order_headers_v1.recipient_address.name": {
+    "name": "名称",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "platform_order_headers_v1.is_on_hold_order": {
+    "name": "是否暂挂订单",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "platform_order_headers_v1.commerce_platform": {
+    "name": "交易平台",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "platform_order_headers_v1.payment.sub_total": {
+    "name": "小计",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "platform_order_headers_v1.payment.seller_discount": {
+    "name": "商家优惠",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "platform_order_headers_v1.rts_sla_time": {
+    "name": "备货时限",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "platform_order_headers_v1.recipient_address.district_info[].iso_code": {
+    "name": "ISO代码",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "platform_order_headers_v1.payment.shipping_fee_platform_discount": {
+    "name": "平台运费优惠",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "platform_order_headers_v1.recipient_address.first_name_local_script": {
+    "name": "本地文字名字",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "platform_order_headers_v1.recipient_address.address_line1": {
+    "name": "地址第一行",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "platform_order_headers_v1.tracking_number": {
+    "name": "运单号",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "platform_order_headers_v1.packages[].id": {
+    "name": "包裹标识",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "platform_order_headers_v1.create_time": {
+    "name": "订单创建时间",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "platform_order_headers_v1.fast_collection_sla_time": {
+    "name": "快速揽收时限",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "platform_order_headers_v1.recipient_address": {
+    "name": "收件地址信息",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "platform_order_headers_v1.channel_entity_national_registry_id": {
+    "name": "渠道主体国家登记标识",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "platform_order_headers_v1.recipient_address.last_name": {
+    "name": "姓氏",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "platform_order_headers_v1.observed_at": {
+    "name": "本地保存／更新观察时间",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "platform_order_headers_v1.has_updated_recipient_address": {
+    "name": "收件地址是否已更新",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "platform_order_headers_v1.shipping_type": {
+    "name": "运输类型",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "platform_order_headers_v1.is_sample_order": {
+    "name": "是否样品订单",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "platform_order_headers_v1.delivery_time": {
+    "name": "送达时间",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "platform_order_headers_v1.recipient_address.phone_number": {
+    "name": "电话号码",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "platform_order_headers_v1.payment.shipping_fee": {
+    "name": "运费",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "platform_order_headers_v1.is_replacement_order": {
+    "name": "是否补发订单",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "platform_order_headers_v1.id": {
+    "name": "订单标识",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "platform_order_headers_v1.request_cancel_time": {
+    "name": "申请取消时间",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "platform_order_headers_v1.sealed": {
+    "name": "加密原始内容",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "platform_order_headers_v1.shipping_due_time": {
+    "name": "发货截止时间",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "platform_order_headers_v1.fulfillment_type": {
+    "name": "履约类型",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "platform_order_headers_v1.seller_note": {
+    "name": "商家备注",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "platform_order_headers_v1.payment_method_code": {
+    "name": "支付方式代码",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "platform_order_headers_v1.payment.shipping_fee_tax": {
+    "name": "运费税费",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "platform_order_headers_v1.payment_card_type": {
+    "name": "支付卡类型",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "platform_order_headers_v1.cancel_reason": {
+    "name": "取消原因",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "platform_order_headers_v1.payment.currency": {
+    "name": "币种",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "platform_order_headers_v1.payment.tax": {
+    "name": "税费",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "platform_order_headers_v1.shipping_provider_id": {
+    "name": "物流服务商标识",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "platform_order_headers_v1.order_id": {
+    "name": "订单标识",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "platform_order_headers_v1.user_id": {
+    "name": "用户标识",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "platform_order_headers_v1.cancellation_initiator": {
+    "name": "取消发起方",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "platform_order_headers_v1.payment_method_name": {
+    "name": "支付方式名称",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "platform_order_headers_v1.payment.total_amount": {
+    "name": "总金额",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "platform_order_headers_v1.cancel_order_sla_time": {
+    "name": "取消订单时限",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "platform_order_headers_v1.delivery_option_id": {
+    "name": "配送选项标识",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "platform_order_headers_v1.payment.platform_discount": {
+    "name": "平台优惠",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "platform_order_headers_v1.payment.payment_platform_discount": {
+    "name": "支付平台优惠",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "platform_order_headers_v1.delivery_type": {
+    "name": "配送类型",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "platform_order_headers_v1.payment_auth_code": {
+    "name": "支付授权码",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "platform_order_line_items_v1.product_name": {
+    "name": "商品名称",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "platform_order_line_items_v1.buyer_service_fee": {
+    "name": "买家服务费",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "platform_order_line_items_v1.cancel_reason": {
+    "name": "取消原因",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "platform_order_line_items_v1.content_hash": {
+    "name": "原始内容校验值",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "platform_order_line_items_v1.is_gift": {
+    "name": "是否赠品",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "platform_order_line_items_v1.currency": {
+    "name": "币种",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "platform_order_line_items_v1.display_status": {
+    "name": "商品展示状态",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "platform_order_line_items_v1.shipping_provider_id": {
+    "name": "物流服务商标识",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "platform_order_line_items_v1.retail_delivery_fee": {
+    "name": "零售配送费用",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "platform_order_line_items_v1.cancel_user": {
+    "name": "取消用户",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "platform_order_line_items_v1.sku_name": {
+    "name": "SKU名称",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "platform_order_line_items_v1.tracking_number": {
+    "name": "运单号",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "platform_order_line_items_v1.workspace": {
+    "name": "工作区",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "platform_order_line_items_v1.sku_image": {
+    "name": "SKU图片",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "platform_order_line_items_v1.shop_id": {
+    "name": "店铺标识",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "platform_order_line_items_v1.platform_discount": {
+    "name": "平台优惠",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "platform_order_line_items_v1.order_id": {
+    "name": "订单标识",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "platform_order_line_items_v1.sku_type": {
+    "name": "SKU类型",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "platform_order_line_items_v1.sale_price": {
+    "name": "成交价",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "platform_order_line_items_v1.sku_id": {
+    "name": "SKU标识",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "platform_order_line_items_v1.package_id": {
+    "name": "包裹标识",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "platform_order_line_items_v1.seller_discount": {
+    "name": "商家优惠",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "platform_order_line_items_v1.original_price": {
+    "name": "原价",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "platform_order_line_items_v1.line_item_id": {
+    "name": "订单商品明细标识",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "platform_order_line_items_v1.observed_at": {
+    "name": "本地保存／更新观察时间",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "platform_order_line_items_v1.package_status": {
+    "name": "包裹状态",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "platform_order_line_items_v1.shipping_provider_name": {
+    "name": "物流服务商名称",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "platform_order_line_items_v1.rts_time": {
+    "name": "备货完成时间",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "platform_order_line_items_v1.shipping_vat_amount": {
+    "name": "运费增值税金额",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "platform_order_line_items_v1.gift_retail_price": {
+    "name": "赠品零售价",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "platform_order_line_items_v1.seller_sku": {
+    "name": "商家SKU编码",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "platform_order_line_items_v1.id": {
+    "name": "平台商品明细标识",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "platform_order_line_items_v1.room_id": {
+    "name": "房间标识",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "platform_order_line_items_v1.sealed": {
+    "name": "加密原始内容",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "platform_order_line_items_v1.product_id": {
+    "name": "商品标识",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "platform_order_line_items_v1.shipping_vat_rate": {
+    "name": "运费增值税税率",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "platform_financial_records_v1.record.sku_transactions[].fee_tax_breakdown.tax.customs_clearance_amount": {
+    "name": "海关清关金额",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "platform_financial_records_v1.context.status": {
+    "name": "结算状态",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "platform_financial_records_v1.record.sku_transactions[].fee_tax_breakdown.fee.platform_special_service_fee_amount": {
+    "name": "平台专项服务费用金额",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "platform_financial_records_v1.record.fee_tax_breakdown.tax.new_customer_growth_package_fee_tax": {
+    "name": "新客户增长包裹费用税费",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "platform_financial_records_v1.record.sku_transactions[].fee_tax_breakdown.fee.brand_campaign_fee_tax": {
+    "name": "品牌活动费用税费",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "platform_financial_records_v1.record.shipping_cost_breakdown.supplementary_component.customer_shipping_fee": {
+    "name": "客户运输费用",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "platform_financial_records_v1.record.fee_tax_breakdown.fee.smart_promotion_fee_amount": {
+    "name": "智能推广费用金额",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "platform_financial_records_v1.record.shipping_cost_breakdown.supplementary_component.customer_shipping_fee_offset_amount": {
+    "name": "客户运输费用抵扣金额",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "platform_financial_records_v1.record.sku_transactions[].fee_tax_breakdown.fee.auto_post_shoppable_video_commission_fee": {
+    "name": "自动发布可购物视频佣金费用",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "platform_financial_records_v1.source": {
+    "name": "数据来源",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "platform_financial_records_v1.record.sku_transactions[].product_name": {
+    "name": "商品名称",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "platform_financial_records_v1.record.sku_transactions[].shipping_cost_breakdown.supplementary_component": {
+    "name": "补充费用组成",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "platform_financial_records_v1.context.total_settlement_amount": {
+    "name": "合计结算金额",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "platform_financial_records_v1.record.fee_tax_breakdown.fee.affiliate_commission_amount_before_pit": {
+    "name": "扣除个人所得税前联盟佣金",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "platform_financial_records_v1.record.revenue_breakdown.refund_cod_service_fee_amount": {
+    "name": "退款货到付款服务费用金额",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "platform_financial_records_v1.record.fee_tax_breakdown.fee.live_specials_fee_amount": {
+    "name": "直播特卖费用金额",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "platform_financial_records_v1.record.fee_tax_breakdown.tax.cedular_tax": {
+    "name": "分类税税费",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "platform_financial_records_v1.record.sku_transactions[].shipping_cost_breakdown.actual_shipping_fee_amount": {
+    "name": "实际运费",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "platform_financial_records_v1.record.fee_tax_breakdown.fee.campaign_period_fee_sp_tax_amount": {
+    "name": "活动期间费用SP税费金额",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "platform_financial_records_v1.record.shipping_cost_breakdown.supplementary_component.platform_shipping_fee_discount_amount": {
+    "name": "平台运输费用优惠金额",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "platform_financial_records_v1.record.sku_transactions[].sku_name": {
+    "name": "SKU名称",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "platform_financial_records_v1.record.fee_tax_breakdown.fee.flash_sales_service_fee_amount": {
+    "name": "限时销售服务费用金额",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "platform_financial_records_v1.record.sku_transactions[].shipping_cost_breakdown.fbt_fulfillment_fee_reimbursement_amount": {
+    "name": "FBT履约费用赔付金额",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "platform_financial_records_v1.record.shipping_cost_breakdown.distant_shipping_fee_amount": {
+    "name": "偏远运输费用金额",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "platform_financial_records_v1.record.sku_transactions[].shipping_cost_breakdown.return_shipping_fee_paid_buyer_amount": {
+    "name": "退货运输费用已付买家金额",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "platform_financial_records_v1.record.sku_transactions[].shipping_cost_amount": {
+    "name": "物流费用金额",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "platform_financial_records_v1.record.fee_tax_breakdown.fee.category_led_campaign_fee_tax_amount": {
+    "name": "类目主导活动费用税费金额",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "platform_financial_records_v1.record.shipping_cost_breakdown.fbt_key_merchant_subsidy": {
+    "name": "FBT键商家补贴",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "platform_financial_records_v1.record.sku_transactions[].fee_tax_breakdown.fee.live_specials_fee_amount": {
+    "name": "直播特卖费用金额",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "platform_financial_records_v1.record.fee_tax_breakdown.fee.insurance_claim_adjustment_amount": {
+    "name": "保险申领调整金额",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "platform_financial_records_v1.record.shipping_cost_breakdown.tiktok_shop_shipping_incentive_amount": {
+    "name": "TikTok店铺运输激励金额",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "platform_financial_records_v1.record.fee_tax_breakdown.fee.pre_order_service_fee_amount": {
+    "name": "预售订单服务费用金额",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "platform_financial_records_v1.record.sku_transactions[].shipping_cost_breakdown.supplementary_component.promo_shipping_incentive_amount": {
+    "name": "促销运输激励金额",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "platform_financial_records_v1.record.sku_transactions[].shipping_cost_breakdown.fuel_surcharge_fee_amount": {
+    "name": "燃油附加费用金额",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "platform_financial_records_v1.record.sku_transactions[].fee_tax_breakdown.fee.buyer_fault_return_shipping_fee": {
+    "name": "买家责任退货运输费用",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "platform_financial_records_v1.record.shipping_cost_breakdown.supplementary_component.fbt_shipping_cost_amount": {
+    "name": "FBT运输成本金额",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "platform_financial_records_v1.record.fee_tax_breakdown.fee.buyer_fault_return_shipping_fee": {
+    "name": "买家责任退货运输费用",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "platform_financial_records_v1.record.shipping_cost_breakdown.supplementary_component.refunded_customer_shipping_fee_amount": {
+    "name": "已退款客户运输费用金额",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "platform_financial_records_v1.record.sku_transactions[].fee_tax_breakdown.fee.failed_delivery_shipping_fee": {
+    "name": "失败配送运输费用",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "platform_financial_records_v1.record.fee_tax_breakdown.fee.fee_per_item_sold_amount": {
+    "name": "费用每笔商品已售金额",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "platform_financial_records_v1.record.sku_transactions[].fee_tax_breakdown.fee.cofunded_creator_bonus_amount": {
+    "name": "共同承担达人奖励金额",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "platform_financial_records_v1.record.shipping_cost_breakdown.return_shipping_fee_paid_buyer_amount": {
+    "name": "退货运输费用已付买家金额",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "platform_financial_records_v1.record.revenue_breakdown": {
+    "name": "收入明细",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "platform_financial_records_v1.record.shipping_cost_breakdown.fbt_overall_merchant_subsidy": {
+    "name": "FBT整体商家补贴",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "platform_financial_records_v1.record.sku_transactions[].fee_tax_breakdown.tax.new_customer_growth_package_fee_tax": {
+    "name": "新客户增长包裹费用税费",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "platform_financial_records_v1.record.payment_time": {
+    "name": "支付时间",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "platform_financial_records_v1.record.fee_tax_breakdown.fee": {
+    "name": "费用",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "platform_financial_records_v1.record.sku_transactions[].shipping_cost_breakdown.international_leg_logistics_amount": {
+    "name": "国际分段物流金额",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "platform_financial_records_v1.record.fee_tax_breakdown.fee.affiliate_commission_deposit": {
+    "name": "联盟佣金暂存额",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "platform_financial_records_v1.record.revenue_breakdown.distant_item_fee_amount": {
+    "name": "偏远商品费用金额",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "platform_financial_records_v1.record.fee_tax_breakdown.fee.brand_campaign_fee": {
+    "name": "品牌活动费用",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "platform_financial_records_v1.context.total_settlement_breakdown.total_shipping_cost_amount": {
+    "name": "合计运输成本金额",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "platform_financial_records_v1.record.fee_tax_breakdown.fee.vn_fix_infrastructure_fee": {
+    "name": "越南固定基础设施费用",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "platform_financial_records_v1.record.fee_tax_breakdown.fee.campaign_period_fee_cfp_amount": {
+    "name": "活动期间费用CFP金额",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "platform_financial_records_v1.record.sku_transactions[].shipping_cost_breakdown.failed_delivery_subsidy_amount": {
+    "name": "失败配送补贴金额",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "platform_financial_records_v1.record.sku_transactions[].shipping_cost_breakdown.supplementary_component.return_refund_subsidy_amount": {
+    "name": "退货退款补贴金额",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "platform_financial_records_v1.record.fee_tax_breakdown.fee.target_product_gmv_growth_package_fee": {
+    "name": "目标商品GMV增长包裹费用",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "platform_financial_records_v1.record.settlement_amount": {
+    "name": "净结算金额",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "platform_financial_records_v1.record.supplementary_component.retail_delivery_fee_amount": {
+    "name": "零售配送费用金额",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "platform_financial_records_v1.record.sku_transactions[].fee_tax_breakdown.fee.affiliate_commission_amount": {
+    "name": "联盟佣金",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "platform_financial_records_v1.observed_at": {
+    "name": "本地保存／更新观察时间",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "platform_financial_records_v1.record.order_id": {
+    "name": "订单标识",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "platform_financial_records_v1.record.sku_transactions[].shipping_cost_breakdown.return_shipping_label_fee_amount": {
+    "name": "退货运输标签费用金额",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "platform_financial_records_v1.record.sku_transactions[].fee_tax_breakdown.fee": {
+    "name": "费用",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "platform_financial_records_v1.record.sku_transactions[].fee_tax_breakdown.fee.brand_campaign_fee": {
+    "name": "品牌活动费用",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "platform_financial_records_v1.record.fee_tax_breakdown.fee.new_customer_growth_package_fee": {
+    "name": "新客户增长包裹费用",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "platform_financial_records_v1.record.sku_transactions[].fee_tax_breakdown.fee.platform_semi_managed_commission_fee_tax": {
+    "name": "平台半托管佣金费用税费",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "platform_financial_records_v1.record.sku_transactions[].fee_tax_breakdown.fee.brand_amplification_program_fee_tax": {
+    "name": "品牌放大项目费用税费",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "platform_financial_records_v1.record.sku_transactions[].shipping_cost_breakdown.shipping_insurance_fee_amount": {
+    "name": "运输保险费用金额",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "platform_financial_records_v1.record.sku_transactions[].fee_tax_breakdown.fee.external_affiliate_marketing_fee_amount": {
+    "name": "外部联盟营销费用金额",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "platform_financial_records_v1.record.fee_tax_breakdown.fee.seller_paylater_handling_fee_amount": {
+    "name": "商家先买后付处理费用金额",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "platform_financial_records_v1.record.sku_transactions[].shipping_cost_breakdown.supplementary_component.refunded_customer_shipping_fee_amount": {
+    "name": "已退款客户运输费用金额",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "platform_financial_records_v1.record.sku_transactions[].fee_tax_breakdown.tax.store_gmv_growth_package_fee_sales_tax": {
+    "name": "店铺GMV增长包裹费用销售税费",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "platform_financial_records_v1.record.fee_tax_breakdown.tax.auto_post_shoppable_video_sales_tax": {
+    "name": "自动发布可购物视频销售税费",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "platform_financial_records_v1.record.supplementary_component": {
+    "name": "补充费用组成",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "platform_financial_records_v1.record.total_count": {
+    "name": "总记录数",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "platform_financial_records_v1.record.shipping_cost_breakdown.return_shipping_label_fee_amount": {
+    "name": "退货运输标签费用金额",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "platform_financial_records_v1.record.fee_tax_breakdown.tax.store_gmv_growth_package_fee_sales_tax": {
+    "name": "店铺GMV增长包裹费用销售税费",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "platform_financial_records_v1.record.shipping_cost_breakdown.return_shipping_fee_amount": {
+    "name": "退货运费",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "platform_financial_records_v1.record.sku_transactions[].fee_tax_breakdown.tax.vat_amount": {
+    "name": "增值税金额",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "platform_financial_records_v1.record.supplementary_component.sales_tax_refund_amount": {
+    "name": "销售税费退款金额",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "platform_financial_records_v1.record.fee_tax_breakdown.tax.article_22_income_tax_withheld": {
+    "name": "条款第22条所得税费Xtra",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "platform_financial_records_v1.order_id": {
+    "name": "订单标识",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "platform_financial_records_v1.record.sku_transactions[].shipping_cost_breakdown.shipping_app_service_fee_amount": {
+    "name": "运输应用服务费用金额",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "platform_financial_records_v1.record": {
+    "name": "平台原始记录",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "platform_financial_records_v1.record.sku_transactions": {
+    "name": "SKU财务明细",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "platform_financial_records_v1.record.fee_tax_amount": {
+    "name": "SKU费用及税费金额",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "platform_financial_records_v1.record.shipping_cost_breakdown.supplementary_component.fbm_shipping_cost_amount": {
+    "name": "FBM运输成本金额",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "platform_financial_records_v1.record.sku_transactions[].fee_tax_breakdown.fee.seller_funded_user_spoint_service_fee": {
+    "name": "商家资助用户积分服务费用",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "platform_financial_records_v1.record.supplementary_component.platform_discount_amount": {
+    "name": "平台优惠金额",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "platform_financial_records_v1.record.shipping_cost_breakdown.seller_self_shipping_service_fee_amount": {
+    "name": "商家自行运输服务费用金额",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "platform_financial_records_v1.record.sku_transactions[].fee_tax_breakdown.fee.pre_order_service_fee_amount": {
+    "name": "预售订单服务费用金额",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "platform_financial_records_v1.record.shipping_cost_breakdown.supplementary_component.promo_shipping_incentive_amount": {
+    "name": "促销运输激励金额",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "platform_financial_records_v1.record.sku_transactions[].shipping_cost_breakdown.free_return_subsidy_amount": {
+    "name": "免费退货补贴金额",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "platform_financial_records_v1.record.shipping_cost_breakdown.supplementary_component.refund_customer_shipping_fee": {
+    "name": "退款客户运输费用",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "platform_financial_records_v1.record.fee_tax_breakdown.fee.affiliate_ads_commission_amount": {
+    "name": "联盟广告佣金",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "platform_financial_records_v1.record.sku_transactions[].fee_tax_breakdown.tax.pit_amount": {
+    "name": "个人所得税金额",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "platform_financial_records_v1.content_hash": {
+    "name": "原始内容校验值",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "platform_financial_records_v1.record.shipping_cost_breakdown.actual_shipping_fee_amount": {
+    "name": "实际运费",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "platform_financial_records_v1.record.fee_tax_breakdown.fee.brand_amplification_program_fee_tax": {
+    "name": "品牌放大项目费用税费",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "platform_financial_records_v1.record.sku_transactions[].shipping_cost_breakdown.fbt_key_merchant_subsidy": {
+    "name": "FBT键商家补贴",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "platform_financial_records_v1.record.adjustment_order_id": {
+    "name": "调整订单标识",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "platform_financial_records_v1.record.sku_transactions[].shipping_cost_breakdown.non_standard_weight_fee": {
+    "name": "非标准重量费用",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "platform_financial_records_v1.record.fee_tax_breakdown": {
+    "name": "费用及税费明细",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "platform_financial_records_v1.record.shipping_cost_breakdown.failed_delivery_subsidy_amount": {
+    "name": "失败配送补贴金额",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "platform_financial_records_v1.record.sku_transactions[].revenue_breakdown": {
+    "name": "收入明细",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "platform_financial_records_v1.record.statement_time": {
+    "name": "结算单时间",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "platform_financial_records_v1.record.sku_transactions[].fee_tax_breakdown.fee.campaign_period_fee_sp_tax_amount": {
+    "name": "活动期间费用SP税费金额",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "platform_financial_records_v1.record.supplementary_component.customer_refund_amount": {
+    "name": "客户退款金额",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "platform_financial_records_v1.record.fee_tax_breakdown.fee.seller_growth_fee_amount": {
+    "name": "商家增长费用金额",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "platform_financial_records_v1.record.supplementary_component.seller_cofunded_discount_refund_amount": {
+    "name": "商家共同承担优惠退款金额",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "platform_financial_records_v1.record.sku_transactions[].shipping_cost_breakdown.tiktok_shop_shipping_incentive_amount": {
+    "name": "TikTok店铺运输激励金额",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "platform_financial_records_v1.record.fee_tax_breakdown.tax.sales_tax_referral_fee_amount": {
+    "name": "销售税费推荐费用金额",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "platform_financial_records_v1.record.shipping_cost_amount": {
+    "name": "物流费用金额",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "platform_financial_records_v1.record.fee_tax_breakdown.fee.ai_business_autopilot_marketing_cost": {
+    "name": "AI业务自动运营营销成本",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "platform_financial_records_v1.record.fee_tax_breakdown.fee.platform_special_service_fee_amount": {
+    "name": "平台专项服务费用金额",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "platform_financial_records_v1.record.fee_tax_breakdown.fee.smart_shipping_fee_amount": {
+    "name": "智能运输费用金额",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "platform_financial_records_v1.record.sku_transactions[].fee_tax_breakdown.fee.seller_growth_fee_amount": {
+    "name": "商家增长费用金额",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "platform_financial_records_v1.record.sku_transactions[].shipping_cost_breakdown.supplementary_component.seller_shipping_fee_discount_amount": {
+    "name": "商家运输费用优惠金额",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "platform_financial_records_v1.record.shipping_cost_breakdown.shipping_fee_guarantee_reimbursement": {
+    "name": "运输费用保障赔付",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "platform_financial_records_v1.record.sku_transactions[].fee_tax_breakdown.fee.referral_fee_amount": {
+    "name": "推荐服务费",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "platform_financial_records_v1.record.supplementary_component.retail_delivery_fee_refund_amount": {
+    "name": "零售配送费用退款金额",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "platform_financial_records_v1.record.fee_tax_breakdown.fee.gmv_max_ad_fee_amount": {
+    "name": "GMVMax广告费用金额",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "platform_financial_records_v1.record.fee_tax_breakdown.fee.shipping_insurance_fee_tax_amount": {
+    "name": "运输保险费用税费金额",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "platform_financial_records_v1.record.sku_transactions[].fee_tax_breakdown.fee.brand_amplification_program_commission": {
+    "name": "品牌放大项目佣金",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "platform_financial_records_v1.context.total_count": {
+    "name": "总记录数",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "platform_financial_records_v1.source_id": {
+    "name": "来源记录ID",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "platform_financial_records_v1.context.total_settlement_breakdown": {
+    "name": "合计结算明细",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "platform_financial_records_v1.shop_id": {
+    "name": "店铺标识",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "platform_financial_records_v1.record.sku_transactions[].revenue_breakdown.seller_discount_amount": {
+    "name": "商家优惠金额",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "platform_financial_records_v1.context.total_settlement_breakdown.total_fee_tax_amount": {
+    "name": "合计费用税费金额",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "platform_financial_records_v1.record.sku_transactions[].fee_tax_breakdown.tax.sales_tax_referral_fee_amount": {
+    "name": "销售税费推荐费用金额",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "platform_financial_records_v1.record.sku_transactions[].shipping_cost_breakdown": {
+    "name": "物流费用明细",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "platform_financial_records_v1.record.sku_transactions[].fee_tax_amount": {
+    "name": "SKU费用及税费金额",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "platform_financial_records_v1.record.shipping_cost_breakdown.supplementary_component.seller_shipping_fee_discount_amount": {
+    "name": "商家运输费用优惠金额",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "platform_financial_records_v1.record.sku_transactions[].fee_tax_breakdown.fee.gmv_max_coupon_fee": {
+    "name": "GMVMax优惠券费用",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "platform_financial_records_v1.record.sku_transactions[].fee_tax_breakdown.fee.epr_pob_service_fee_amount": {
+    "name": "EPRPOB服务费用金额",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "platform_financial_records_v1.record.sku_transactions[].fee_tax_breakdown.fee.affiliate_commission_release": {
+    "name": "联盟佣金释放额",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "platform_financial_records_v1.record.sku_transactions[].fee_tax_breakdown.fee.ai_business_autopilot_marketing_cost": {
+    "name": "AI业务自动运营营销成本",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "platform_financial_records_v1.record.fee_tax_breakdown.fee.platform_semi_managed_commission_fee_tax": {
+    "name": "平台半托管佣金费用税费",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "platform_financial_records_v1.context.total_reserve_amount": {
+    "name": "合计预留金金额",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "platform_financial_records_v1.record.fee_and_tax_amount": {
+    "name": "订单费用及税费金额",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "platform_financial_records_v1.record.sku_transactions[].fee_tax_breakdown.tax.cedular_tax": {
+    "name": "分类税税费",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "platform_financial_records_v1.record.fee_tax_breakdown.fee.campaign_resource_fee": {
+    "name": "活动资源费用",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "platform_financial_records_v1.record.sku_transactions[].fee_tax_breakdown.fee.vn_fix_infrastructure_fee": {
+    "name": "越南固定基础设施费用",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "platform_financial_records_v1.record.fee_tax_breakdown.tax.pit_amount": {
+    "name": "个人所得税金额",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "platform_financial_records_v1.record.sku_transactions[].fee_tax_breakdown.fee.flash_sales_service_fee_amount": {
+    "name": "限时销售服务费用金额",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "platform_financial_records_v1.record.shipping_cost_breakdown.supplementary_component.fbt_fulfillment_fee_amount": {
+    "name": "FBT履约费用金额",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "platform_financial_records_v1.record.fee_tax_breakdown.fee.tap_shop_ads_commission": {
+    "name": "TAP店铺广告佣金",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "platform_financial_records_v1.record.sku_transactions[].fee_tax_breakdown.fee.affiliate_partner_commission_amount": {
+    "name": "联盟合作伙伴佣金",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "platform_financial_records_v1.record.revenue_amount": {
+    "name": "收入金额",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "platform_financial_records_v1.record.sku_transactions[].fee_tax_breakdown.tax.sst_amount": {
+    "name": "销售服务税金额",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "platform_financial_records_v1.record.sku_transactions[].quantity": {
+    "name": "数量",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "platform_financial_records_v1.record.shipping_cost_breakdown.shipping_fee_discount_amount": {
+    "name": "运输费用优惠金额",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "platform_financial_records_v1.record.sku_transactions[].fee_tax_breakdown.fee.shipping_fee_guarantee_service_fee": {
+    "name": "运输费用保障服务费用",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "platform_financial_records_v1.record.sku_transactions[].shipping_cost_breakdown.shipping_fee_discount_amount": {
+    "name": "运输费用优惠金额",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "platform_financial_records_v1.record.sku_transactions[].shipping_cost_breakdown.return_shipping_fee_amount": {
+    "name": "退货运费",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "platform_financial_records_v1.record.sku_transactions[].shipping_cost_breakdown.replacement_shipping_fee_amount": {
+    "name": "补发运输费用金额",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "platform_financial_records_v1.record.sku_transactions[].fee_tax_breakdown.fee.transaction_fee_amount": {
+    "name": "交易手续费",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "platform_financial_records_v1.record.supplementary_component.platform_cofunded_discount_amount": {
+    "name": "平台共同承担优惠金额",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "platform_financial_records_v1.record.shipping_cost_breakdown.hazmat_noncompliance_fee": {
+    "name": "危险品不合规费用",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "platform_financial_records_v1.record.shipping_cost_breakdown.shipping_app_service_fee_amount": {
+    "name": "运输应用服务费用金额",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "platform_financial_records_v1.record.sku_transactions[].shipping_cost_breakdown.hazmat_handling_fee": {
+    "name": "危险品处理费用",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "platform_financial_records_v1.record.revenue_breakdown.cod_service_fee_amount": {
+    "name": "货到付款服务费用金额",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "platform_financial_records_v1.record.revenue_breakdown.seller_discount_amount": {
+    "name": "商家优惠金额",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "platform_financial_records_v1.context.payable_amount": {
+    "name": "应付金额",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "platform_financial_records_v1.record.sku_transactions[].fee_tax_breakdown.fee.refund_administration_fee_amount": {
+    "name": "退款管理费",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "platform_financial_records_v1.record.sku_transactions[].fee_tax_breakdown.fee.campaign_period_fee_cfp_tax_amount": {
+    "name": "活动期间费用CFP税费金额",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "platform_financial_records_v1.record.fee_tax_breakdown.fee.campaign_period_fee_sp_amount": {
+    "name": "活动期间费用SP金额",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "platform_financial_records_v1.record.sku_transactions[].revenue_breakdown.refund_subtotal_before_discount_amount": {
+    "name": "优惠前退款小计",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "platform_financial_records_v1.record.net_sales_amount": {
+    "name": "净额销售金额",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "platform_financial_records_v1.record.fee_tax_breakdown.fee.sfp_service_fee_amount": {
+    "name": "SFP服务费用金额",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "platform_financial_records_v1.record.sku_transactions[].shipping_cost_breakdown.supplementary_component.shipping_fee_subsidy_amount": {
+    "name": "运输费用补贴金额",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "platform_financial_records_v1.record.supplementary_component.customer_payment_amount": {
+    "name": "客户支付金额",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "platform_financial_records_v1.record.sku_transactions[].fee_tax_breakdown.fee.fee_per_item_sold_amount": {
+    "name": "费用每笔商品已售金额",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "platform_financial_records_v1.record.sku_transactions[].fee_tax_breakdown.fee.credit_card_handling_fee_amount": {
+    "name": "信用卡处理费用金额",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "platform_financial_records_v1.record.sku_transactions[].fee_tax_breakdown.fee.dynamic_commission_amount": {
+    "name": "动态佣金金额",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "platform_financial_records_v1.record.fee_tax_breakdown.tax.vat_amount": {
+    "name": "增值税金额",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "platform_financial_records_v1.record.fee_tax_breakdown.fee.dynamic_commission_amount": {
+    "name": "动态佣金金额",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "platform_financial_records_v1.record.sku_transactions[].fee_tax_breakdown.fee.mall_service_fee_amount": {
+    "name": "商城服务费用金额",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "platform_financial_records_v1.record.sku_transactions[].fee_tax_breakdown.fee.target_product_gmv_growth_package_fee": {
+    "name": "目标商品GMV增长包裹费用",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "platform_financial_records_v1.record.fee_tax_breakdown.fee.seller_funded_user_spoint_service_fee": {
+    "name": "商家资助用户积分服务费用",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "platform_financial_records_v1.record.sku_transactions[].shipping_cost_breakdown.supplementary_component.platform_shipping_fee_discount_amount": {
+    "name": "平台运输费用优惠金额",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "platform_financial_records_v1.record.fee_tax_breakdown.fee.auto_post_shoppable_video_commission_fee": {
+    "name": "自动发布可购物视频佣金费用",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "platform_financial_records_v1.record.sku_transactions[].fee_tax_breakdown.fee.gmv_max_ad_fee_amount": {
+    "name": "GMVMax广告费用金额",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "platform_financial_records_v1.context.create_time": {
+    "name": "创建时间",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "platform_financial_records_v1.record.fee_tax_breakdown.fee.mall_service_fee_amount": {
+    "name": "商城服务费用金额",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "platform_financial_records_v1.record.sku_transactions[].fee_tax_breakdown.fee.affiliate_ads_commission_amount": {
+    "name": "联盟广告佣金",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "platform_financial_records_v1.record.sku_transactions[].fee_tax_breakdown.tax.iva_amount": {
+    "name": "IVA金额",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "platform_financial_records_v1.record.fee_tax_breakdown.fee.epr_pob_service_fee_amount": {
+    "name": "EPRPOB服务费用金额",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "platform_financial_records_v1.statement_id": {
+    "name": "结算单标识",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "platform_financial_records_v1.record.sku_transactions[].revenue_breakdown.cod_service_fee_amount": {
+    "name": "货到付款服务费用金额",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "platform_financial_records_v1.record.sku_transactions[].sku_id": {
+    "name": "SKU标识",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "platform_financial_records_v1.record.fee_tax_breakdown.fee.category_led_campaign_fee_amount": {
+    "name": "类目主导活动费用金额",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "platform_financial_records_v1.record.sku_transactions[].shipping_cost_breakdown.exchange_shipping_fee_amount": {
+    "name": "换货运输费用金额",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "platform_financial_records_v1.record.sku_transactions[].shipping_cost_breakdown.logistics_service_fee": {
+    "name": "物流服务费用",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "platform_financial_records_v1.record.sku_transactions[].revenue_breakdown.seller_discount_refund_amount": {
+    "name": "商家优惠返还金额",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "platform_financial_records_v1.record.fee_tax_breakdown.fee.tsp_commission_amount": {
+    "name": "TSP佣金金额",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "platform_financial_records_v1.record.sku_transactions[].fee_tax_breakdown.fee.affiliate_commission_amount_before_pit": {
+    "name": "扣除个人所得税前联盟佣金",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "platform_financial_records_v1.record.shipping_cost_breakdown.free_return_subsidy_amount": {
+    "name": "免费退货补贴金额",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "platform_financial_records_v1.record.fee_tax_breakdown.fee.brand_amplification_program_commission": {
+    "name": "品牌放大项目佣金",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "platform_financial_records_v1.record.supplementary_component.sales_tax_payment_amount": {
+    "name": "销售税费支付金额",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "platform_financial_records_v1.record.fee_tax_breakdown.fee.affiliate_commission_amount": {
+    "name": "联盟佣金",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "platform_financial_records_v1.workspace": {
+    "name": "工作区",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "platform_financial_records_v1.record.fee_amount": {
+    "name": "费用金额",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "platform_financial_records_v1.record.fee_tax_breakdown.fee.voucher_xtra_service_fee_amount": {
+    "name": "优惠券预扣服务费用金额",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "platform_financial_records_v1.record.revenue_breakdown.refund_subtotal_before_discount_amount": {
+    "name": "优惠前退款小计",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "platform_financial_records_v1.record.id": {
+    "name": "平台记录标识",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "platform_financial_records_v1.record.shipping_cost_breakdown.non_standard_weight_fee": {
+    "name": "非标准重量费用",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "platform_financial_records_v1.record.sku_transactions[].revenue_breakdown.refund_cod_service_fee_amount": {
+    "name": "退款货到付款服务费用金额",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "platform_financial_records_v1.record.sku_transactions[].fee_tax_breakdown.fee.bonus_cashback_service_fee_amount": {
+    "name": "奖励返现服务费用金额",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "platform_financial_records_v1.record.sku_transactions[].fee_tax_breakdown.tax.smart_promotion_fee_tax_amount": {
+    "name": "智能推广费用税费金额",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "platform_financial_records_v1.record.sku_transactions[].fee_tax_breakdown.tax.article_22_income_tax_withheld": {
+    "name": "条款第22条所得税费Xtra",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "platform_financial_records_v1.record.supplementary_component.platform_cofunded_discount_refund_amount": {
+    "name": "平台共同承担优惠退款金额",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "platform_financial_records_v1.context.currency": {
+    "name": "币种",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "platform_financial_records_v1.record.payment_id": {
+    "name": "支付标识",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "platform_financial_records_v1.record.sku_transactions[].revenue_breakdown.subtotal_before_discount_amount": {
+    "name": "优惠前商品小计",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "platform_financial_records_v1.record.sku_transactions[].shipping_cost_breakdown.fbt_free_shipping_fee_amount": {
+    "name": "FBT免费运输费用金额",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "platform_financial_records_v1.record.adjustment_amount": {
+    "name": "调整金额",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "platform_financial_records_v1.record.shipping_cost_breakdown.customer_paid_shipping_fee_amount": {
+    "name": "买家支付运费",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "platform_financial_records_v1.record.adjustment_id": {
+    "name": "调整标识",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "platform_financial_records_v1.record.sku_transactions[].shipping_cost_breakdown.non_standard_dimension_fee": {
+    "name": "非标准尺寸费用",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "platform_financial_records_v1.record.sku_transactions[].shipping_cost_breakdown.seller_self_shipping_service_fee_amount": {
+    "name": "商家自行运输服务费用金额",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "platform_financial_records_v1.record.sku_transactions[].shipping_cost_breakdown.customer_paid_shipping_fee_amount": {
+    "name": "买家支付运费",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "platform_financial_records_v1.record.sku_transactions[].fee_tax_breakdown.fee.platform_commission_amount": {
+    "name": "平台佣金",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "platform_financial_records_v1.record.fee_tax_breakdown.fee.cofunded_promotion_service_fee_amount": {
+    "name": "共同承担推广服务费用金额",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "platform_financial_records_v1.record.shipping_cost_breakdown.logistics_service_fee": {
+    "name": "物流服务费用",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "platform_financial_records_v1.record.sku_transactions[].fee_tax_breakdown": {
+    "name": "费用及税费明细",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "platform_financial_records_v1.record.fee_tax_breakdown.fee.refund_administration_fee_amount": {
+    "name": "退款管理费",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "platform_financial_records_v1.record.fee_tax_breakdown.fee.platform_commission_amount": {
+    "name": "平台佣金",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "platform_financial_records_v1.record.supplementary_component.sales_tax_amount": {
+    "name": "销售税费金额",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "platform_financial_records_v1.record.sku_transactions[].fee_tax_breakdown.fee.tsp_commission_amount": {
+    "name": "TSP佣金金额",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "platform_financial_records_v1.record.sku_transactions[].fee_tax_breakdown.tax.customs_duty_amount": {
+    "name": "海关关税金额",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "platform_financial_records_v1.context": {
+    "name": "查询上下文",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "platform_financial_records_v1.record.fee_tax_breakdown.tax.isr_amount": {
+    "name": "ISR金额",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "platform_financial_records_v1.record.sku_transactions[].shipping_cost_breakdown.supplementary_component.fbt_shipping_cost_amount": {
+    "name": "FBT运输成本金额",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "platform_financial_records_v1.record.shipping_cost_breakdown.supplementary_component.return_refund_subsidy_amount": {
+    "name": "退货退款补贴金额",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "platform_financial_records_v1.record.sku_transactions[].fee_tax_breakdown.fee.voucher_xtra_service_fee_amount": {
+    "name": "优惠券预扣服务费用金额",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "platform_financial_records_v1.record.shipping_cost_breakdown.supplementary_component.shipping_fee_subsidy_amount": {
+    "name": "运输费用补贴金额",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "platform_financial_records_v1.record.sku_transactions[].fee_tax_breakdown.fee.seller_paylater_handling_fee_amount": {
+    "name": "商家先买后付处理费用金额",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "platform_financial_records_v1.record.fee_tax_breakdown.fee.credit_card_handling_fee_amount": {
+    "name": "信用卡处理费用金额",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "platform_financial_records_v1.record.type": {
+    "name": "交易类型",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "platform_financial_records_v1.record.sku_transactions[].fee_tax_breakdown.fee.insurance_fee": {
+    "name": "保险费用",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "platform_financial_records_v1.record.fee_tax_breakdown.fee.platform_semi_managed_commission_fee": {
+    "name": "平台半托管佣金费用",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "platform_financial_records_v1.record.fee_tax_breakdown.tax.customs_duty_amount": {
+    "name": "海关关税金额",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "platform_financial_records_v1.record.shipping_cost_breakdown.signature_confirmation_fee_amount": {
+    "name": "签名确认费用金额",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "platform_financial_records_v1.record.sku_transactions[].fee_tax_breakdown.fee.sfp_service_fee_amount": {
+    "name": "SFP服务费用金额",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "platform_financial_records_v1.record.sku_transactions[].fee_tax_breakdown.tax.gst_amount": {
+    "name": "商品服务税金额",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "platform_financial_records_v1.record.fee_tax_breakdown.tax.import_vat_amount": {
+    "name": "进口增值税金额",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "platform_financial_records_v1.record.sku_transactions[].fee_tax_breakdown.fee.category_led_campaign_fee_amount": {
+    "name": "类目主导活动费用金额",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "platform_financial_records_v1.record.fee_tax_breakdown.fee.affiliate_commission_release": {
+    "name": "联盟佣金释放额",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "platform_financial_records_v1.record.sku_transactions[].fee_tax_breakdown.fee.tap_shop_ads_commission": {
+    "name": "TAP店铺广告佣金",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "platform_financial_records_v1.record.sku_transactions[].fee_tax_breakdown.fee.platform_semi_managed_commission_fee": {
+    "name": "平台半托管佣金费用",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "platform_financial_records_v1.record.supplementary_component.retail_delivery_fee_payment_amount": {
+    "name": "零售配送费用支付金额",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "platform_financial_records_v1.record.shipping_cost_breakdown.hazmat_handling_fee": {
+    "name": "危险品处理费用",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "platform_financial_records_v1.record.sku_transactions[].fee_tax_breakdown.tax": {
+    "name": "税费",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "platform_financial_records_v1.record.fee_tax_breakdown.tax.anti_dumping_duty_amount": {
+    "name": "反倾销关税金额",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "platform_financial_records_v1.record.sku_transactions[].fee_tax_breakdown.fee.smart_shipping_fee_amount": {
+    "name": "智能运输费用金额",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "platform_financial_records_v1.record.revenue_breakdown.seller_discount_refund_amount": {
+    "name": "商家优惠返还金额",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "platform_financial_records_v1.record.sku_transactions[].fee_tax_breakdown.tax.isr_amount": {
+    "name": "ISR金额",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "platform_financial_records_v1.record.fee_tax_breakdown.fee.external_affiliate_marketing_fee_amount": {
+    "name": "外部联盟营销费用金额",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "platform_financial_records_v1.record.shipping_cost_breakdown.fbt_free_shipping_fee_amount": {
+    "name": "FBT免费运输费用金额",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "platform_financial_records_v1.record.fee_tax_breakdown.fee.transaction_fee_amount": {
+    "name": "交易手续费",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "platform_financial_records_v1.record.fee_tax_breakdown.fee.installation_service_fee": {
+    "name": "安装服务费用",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "platform_financial_records_v1.record.order_create_time": {
+    "name": "订单创建时间",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "platform_financial_records_v1.record.shipping_cost_breakdown.fbt_fulfillment_fee_reimbursement_amount": {
+    "name": "FBT履约费用赔付金额",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "platform_financial_records_v1.record.sku_transactions[].fee_tax_breakdown.fee.affiliate_commission_deposit": {
+    "name": "联盟佣金暂存额",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "platform_financial_records_v1.record.currency": {
+    "name": "币种",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "platform_financial_records_v1.record.sku_transactions[].shipping_cost_breakdown.supplementary_component.shipping_fee_guarantee_reimbursement": {
+    "name": "运输费用保障赔付",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "platform_financial_records_v1.record.shipping_cost_breakdown.supplementary_component": {
+    "name": "补充费用组成",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "platform_financial_records_v1.record.sku_transactions[].shipping_cost_breakdown.supplementary_component.fbm_shipping_cost_amount": {
+    "name": "FBM运输成本金额",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "platform_financial_records_v1.record.shipping_cost_breakdown.exchange_shipping_fee_amount": {
+    "name": "换货运输费用金额",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "platform_financial_records_v1.record.shipping_cost_breakdown": {
+    "name": "物流费用明细",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "platform_financial_records_v1.record.sku_transactions[].settlement_amount": {
+    "name": "净结算金额",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "platform_financial_records_v1.record.sku_transactions[].fee_tax_breakdown.fee.campaign_period_fee_sp_amount": {
+    "name": "活动期间费用SP金额",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "platform_financial_records_v1.record.fee_tax_breakdown.tax": {
+    "name": "税费",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "platform_financial_records_v1.record.sku_transactions[].fee_tax_breakdown.fee.shipping_insurance_fee_tax_amount": {
+    "name": "运输保险费用税费金额",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "platform_financial_records_v1.record.fee_tax_breakdown.fee.gmv_max_coupon_fee": {
+    "name": "GMVMax优惠券费用",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "platform_financial_records_v1.record.fee_tax_breakdown.tax.target_product_gmv_growth_package_tax": {
+    "name": "目标商品GMV增长包裹税费",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "platform_financial_records_v1.record.sku_transactions[].shipping_cost_breakdown.supplementary_component.customer_shipping_fee_offset_amount": {
+    "name": "客户运输费用抵扣金额",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "platform_financial_records_v1.record.sku_transactions[].shipping_cost_breakdown.supplementary_component.fbt_fulfillment_fee_amount": {
+    "name": "FBT履约费用金额",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "platform_financial_records_v1.record.sku_transactions[].revenue_amount": {
+    "name": "收入金额",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "platform_financial_records_v1.record.shipping_cost_breakdown.international_leg_logistics_amount": {
+    "name": "国际分段物流金额",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "platform_financial_records_v1.record.fee_tax_breakdown.fee.failed_delivery_shipping_fee": {
+    "name": "失败配送运输费用",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "platform_financial_records_v1.context.total_settlement_breakdown.total_adjustment_amount": {
+    "name": "合计调整金额",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "platform_financial_records_v1.record.sku_transactions[].revenue_breakdown.distant_item_fee_amount": {
+    "name": "偏远商品费用金额",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "platform_financial_records_v1.record.sku_transactions[].fee_tax_breakdown.tax.target_product_gmv_growth_package_tax": {
+    "name": "目标商品GMV增长包裹税费",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "platform_financial_records_v1.record.sku_transactions[].fee_tax_breakdown.fee.smart_promotion_fee_amount": {
+    "name": "智能推广费用金额",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "platform_financial_records_v1.record.fee_tax_breakdown.fee.insurance_fee": {
+    "name": "保险费用",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "platform_financial_records_v1.record.fee_tax_breakdown.fee.referral_fee_amount": {
+    "name": "推荐服务费",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "platform_financial_records_v1.record.sku_transactions[].fee_tax_breakdown.fee.cps_shop_ads_commission_tax_amount": {
+    "name": "CPS店铺广告佣金税费金额",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "platform_financial_records_v1.record.shipping_cost_breakdown.shipping_insurance_fee_amount": {
+    "name": "运输保险费用金额",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "platform_financial_records_v1.record.supplementary_component.platform_discount_refund_amount": {
+    "name": "平台优惠退款金额",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "platform_financial_records_v1.record.shipping_cost_breakdown.fuel_surcharge_fee_amount": {
+    "name": "燃油附加费用金额",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "platform_financial_records_v1.record.sku_transactions[].fee_tax_breakdown.fee.campaign_resource_fee": {
+    "name": "活动资源费用",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "platform_financial_records_v1.record.sku_transactions[].shipping_cost_breakdown.distant_shipping_fee_amount": {
+    "name": "偏远运输费用金额",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "platform_financial_records_v1.record.sku_transactions[].shipping_cost_breakdown.signature_confirmation_fee_amount": {
+    "name": "签名确认费用金额",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "platform_financial_records_v1.record.fee_tax_breakdown.fee.shipping_fee_guarantee_service_fee": {
+    "name": "运输费用保障服务费用",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "platform_financial_records_v1.record.sku_transactions[].fee_tax_breakdown.tax.auto_post_shoppable_video_sales_tax": {
+    "name": "自动发布可购物视频销售税费",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "platform_financial_records_v1.record.sku_transactions[].fee_tax_breakdown.tax.import_vat_amount": {
+    "name": "进口增值税金额",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "platform_financial_records_v1.record.fee_tax_breakdown.fee.dt_handling_fee_amount": {
+    "name": "DT处理费用金额",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "platform_financial_records_v1.record.sku_transactions[].fee_tax_breakdown.fee.store_gmv_growth_package_fee": {
+    "name": "店铺GMV增长包裹费用",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "platform_financial_records_v1.record.fee_tax_breakdown.tax.iva_amount": {
+    "name": "IVA金额",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "platform_financial_records_v1.record.fee_tax_breakdown.fee.store_gmv_growth_package_fee": {
+    "name": "店铺GMV增长包裹费用",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "platform_financial_records_v1.record.sku_transactions[].fee_tax_breakdown.tax.anti_dumping_duty_amount": {
+    "name": "反倾销关税金额",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "platform_financial_records_v1.sealed": {
+    "name": "加密原始内容",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "platform_financial_records_v1.record.shipping_cost_breakdown.non_standard_dimension_fee": {
+    "name": "非标准尺寸费用",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "platform_financial_records_v1.record.sku_transactions[].fee_tax_breakdown.fee.campaign_period_fee_cfp_amount": {
+    "name": "活动期间费用CFP金额",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "platform_financial_records_v1.record.fee_tax_breakdown.tax.sst_amount": {
+    "name": "销售服务税金额",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "platform_financial_records_v1.record.sku_transactions[].fee_tax_breakdown.fee.cofunded_promotion_service_fee_amount": {
+    "name": "共同承担推广服务费用金额",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "platform_financial_records_v1.context.id": {
+    "name": "平台记录标识",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "platform_financial_records_v1.record.sku_transactions[].fee_tax_breakdown.fee.installation_service_fee": {
+    "name": "安装服务费用",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "platform_financial_records_v1.record.fee_tax_breakdown.fee.cps_shop_ads_commission_tax_amount": {
+    "name": "CPS店铺广告佣金税费金额",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "platform_financial_records_v1.record.revenue_breakdown.subtotal_before_discount_amount": {
+    "name": "优惠前商品小计",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "platform_financial_records_v1.record.fee_tax_breakdown.fee.cofunded_creator_bonus_amount": {
+    "name": "共同承担达人奖励金额",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "platform_financial_records_v1.record.sku_transactions[].fee_tax_breakdown.fee.new_customer_growth_package_fee": {
+    "name": "新客户增长包裹费用",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "platform_financial_records_v1.record.supplementary_component.seller_cofunded_discount_amount": {
+    "name": "商家共同承担优惠金额",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "platform_financial_records_v1.record.sku_transactions[].shipping_cost_breakdown.fbt_overall_merchant_subsidy": {
+    "name": "FBT整体商家补贴",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "platform_financial_records_v1.record.fee_tax_breakdown.fee.campaign_period_fee_cfp_tax_amount": {
+    "name": "活动期间费用CFP税费金额",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "platform_financial_records_v1.record.fee_tax_breakdown.fee.brand_campaign_fee_tax": {
+    "name": "品牌活动费用税费",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "platform_financial_records_v1.context.next_page_token": {
+    "name": "下次分页令牌",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "platform_financial_records_v1.record.sku_transactions[].fee_tax_breakdown.fee.dt_handling_fee_amount": {
+    "name": "DT处理费用金额",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "platform_financial_records_v1.record.fee_tax_breakdown.fee.bonus_cashback_service_fee_amount": {
+    "name": "奖励返现服务费用金额",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "platform_financial_records_v1.transaction_type": {
+    "name": "API交易类型",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "platform_financial_records_v1.record.sku_transactions[].shipping_cost_breakdown.hazmat_noncompliance_fee": {
+    "name": "危险品不合规费用",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "platform_financial_records_v1.record.fee_tax_breakdown.fee.affiliate_partner_commission_amount": {
+    "name": "联盟合作伙伴佣金",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "platform_financial_records_v1.record.shipping_cost_breakdown.replacement_shipping_fee_amount": {
+    "name": "补发运输费用金额",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "platform_financial_records_v1.record.sku_transactions[].fee_tax_breakdown.fee.category_led_campaign_fee_tax_amount": {
+    "name": "类目主导活动费用税费金额",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "platform_financial_records_v1.record.fee_tax_breakdown.tax.smart_promotion_fee_tax_amount": {
+    "name": "智能推广费用税费金额",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "platform_financial_records_v1.record.sku_transactions[].fee_tax_breakdown.fee.insurance_claim_adjustment": {
+    "name": "保险申领调整",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "platform_financial_records_v1.record.sku_transactions[].statement_id": {
+    "name": "结算单标识",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "platform_financial_records_v1.record.payment_status": {
+    "name": "支付状态",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "platform_financial_records_v1.record.fee_tax_breakdown.tax.gst_amount": {
+    "name": "商品服务税金额",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "platform_financial_records_v1.context.total_settlement_breakdown.total_revenue_amount": {
+    "name": "合计收入金额",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "platform_financial_records_v1.record.fee_tax_breakdown.tax.customs_clearance_amount": {
+    "name": "海关清关金额",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "records_v2.payload": {
+    "name": "结构化内容",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "records_v2.kind": {
+    "name": "记录类别",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "records_v2.id": {
+    "name": "平台记录标识",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "records_v2.shop": {
+    "name": "工作区关联标识",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "jobs_v2.state": {
+    "name": "处理状态",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "jobs_v2.lease": {
+    "name": "租约到期时间",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "jobs_v2.token": {
+    "name": "令牌",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "jobs_v2.payload": {
+    "name": "结构化内容",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "jobs_v2.id": {
+    "name": "平台记录标识",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "jobs_v2.shop": {
+    "name": "工作区关联标识",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "warehouses_v1.country": {
+    "name": "国家代码",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "warehouses_v1.workspace": {
+    "name": "工作区",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "warehouses_v1.name": {
+    "name": "名称",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "warehouses_v1.id": {
+    "name": "平台记录标识",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "warehouses_v1.created_at": {
+    "name": "创建时间",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "warehouses_v1.kind": {
+    "name": "记录类别",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "goods_v1.facts": {
+    "name": "商品业务事实",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "goods_v1.revision": {
+    "name": "版本号",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "goods_v1.workspace": {
+    "name": "工作区",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "goods_v1.name": {
+    "name": "名称",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "goods_v1.id": {
+    "name": "平台记录标识",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "goods_v1.created_at": {
+    "name": "创建时间",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "skus_v1.workspace": {
+    "name": "工作区",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "skus_v1.name": {
+    "name": "名称",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "skus_v1.id": {
+    "name": "平台记录标识",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "skus_v1.product_id": {
+    "name": "商品标识",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "skus_v1.created_at": {
+    "name": "创建时间",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "skus_v1.code": {
+    "name": "SKU编码／原因代码",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "warehouse_stock_v1.safety_stock": {
+    "name": "安全库存",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "warehouse_stock_v1.sku_id": {
+    "name": "SKU标识",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "warehouse_stock_v1.warehouse_reserved": {
+    "name": "仓库预留数量",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "warehouse_stock_v1.revision": {
+    "name": "版本号",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "warehouse_stock_v1.source": {
+    "name": "数据来源",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "warehouse_stock_v1.warehouse_id": {
+    "name": "仓库标识",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "warehouse_stock_v1.workspace": {
+    "name": "工作区",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "warehouse_stock_v1.on_hand": {
+    "name": "实物现货数量",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "warehouse_stock_v1.id": {
+    "name": "平台记录标识",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "warehouse_stock_v1.updated_at": {
+    "name": "更新时间",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "stock_reservations_v1.order_ref": {
+    "name": "订单引用",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "stock_reservations_v1.sku_id": {
+    "name": "SKU标识",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "stock_reservations_v1.state": {
+    "name": "处理状态",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "stock_reservations_v1.warehouse_id": {
+    "name": "仓库标识",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "stock_reservations_v1.quantity": {
+    "name": "数量",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "stock_reservations_v1.workspace": {
+    "name": "工作区",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "stock_reservations_v1.id": {
+    "name": "平台记录标识",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "stock_reservations_v1.created_at": {
+    "name": "创建时间",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "stock_reservations_v1.updated_at": {
+    "name": "更新时间",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "stock_transfers_v1.sku_id": {
+    "name": "SKU标识",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "stock_transfers_v1.state": {
+    "name": "处理状态",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "stock_transfers_v1.source_id": {
+    "name": "来源记录ID",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "stock_transfers_v1.quantity": {
+    "name": "数量",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "stock_transfers_v1.destination_id": {
+    "name": "目标标识",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "stock_transfers_v1.received_at": {
+    "name": "接收时间",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "stock_transfers_v1.workspace": {
+    "name": "工作区",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "stock_transfers_v1.id": {
+    "name": "平台记录标识",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "stock_transfers_v1.created_at": {
+    "name": "创建时间",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "inventory_events_v1.operation_id": {
+    "name": "操作标识",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "inventory_events_v1.entity_id": {
+    "name": "实体标识",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "inventory_events_v1.workspace": {
+    "name": "工作区",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "inventory_events_v1.payload": {
+    "name": "结构化内容",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "inventory_events_v1.id": {
+    "name": "平台记录标识",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "inventory_events_v1.fingerprint": {
+    "name": "指纹",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "inventory_events_v1.created_at": {
+    "name": "创建时间",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "inventory_events_v1.kind": {
+    "name": "记录类别",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "sku_mappings_v1.source": {
+    "name": "数据来源",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "sku_mappings_v1.sku_id": {
+    "name": "SKU标识",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "sku_mappings_v1.external_sku": {
+    "name": "外部SKU",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "sku_mappings_v1.workspace": {
+    "name": "工作区",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "sku_mappings_v1.account_id": {
+    "name": "账户标识",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "sku_mappings_v1.id": {
+    "name": "平台记录标识",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "order_snapshots_v1.status": {
+    "name": "订单状态",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "order_snapshots_v1.create_time": {
+    "name": "创建时间",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "order_snapshots_v1.workspace": {
+    "name": "工作区",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "order_snapshots_v1.payload": {
+    "name": "结构化内容",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "order_snapshots_v1.id": {
+    "name": "平台记录标识",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "order_snapshots_v1.shop_id": {
+    "name": "店铺标识",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "order_snapshots_v1.synced_at": {
+    "name": "同步时间",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "order_snapshots_v1.order_id": {
+    "name": "订单标识",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "order_financials_v1.revision": {
+    "name": "版本号",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "order_financials_v1.workspace": {
+    "name": "工作区",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "order_financials_v1.payload": {
+    "name": "结构化内容",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "order_financials_v1.id": {
+    "name": "平台记录标识",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "order_financials_v1.shop_id": {
+    "name": "店铺标识",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "order_financials_v1.updated_at": {
+    "name": "更新时间",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "order_financials_v1.order_id": {
+    "name": "订单标识",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "analytics_entities_v1.source": {
+    "name": "数据来源",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "analytics_entities_v1.entity_id": {
+    "name": "实体标识",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "analytics_entities_v1.event_time": {
+    "name": "事件时间",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "analytics_entities_v1.workspace": {
+    "name": "工作区",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "analytics_entities_v1.payload": {
+    "name": "结构化内容",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "analytics_entities_v1.retrieved_at": {
+    "name": "读取时间",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "analytics_entities_v1.shop_id": {
+    "name": "店铺标识",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "analytics_entities_v1.kind": {
+    "name": "记录类别",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "analytics_days_v1.source": {
+    "name": "数据来源",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "analytics_days_v1.day": {
+    "name": "统计日期",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "analytics_days_v1.workspace": {
+    "name": "工作区",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "analytics_days_v1.complete": {
+    "name": "数据完整性标识",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "analytics_days_v1.retrieved_at": {
+    "name": "读取时间",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "analytics_days_v1.evidence": {
+    "name": "来源证据",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "analytics_days_v1.shop_id": {
+    "name": "店铺标识",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "analytics_days_v1.zone": {
+    "name": "店铺时区",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "audit_events_v1.source_kind": {
+    "name": "来源类别",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "audit_events_v1.key_id": {
+    "name": "签名密钥标识",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "audit_events_v1.source_id": {
+    "name": "来源记录ID",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "audit_events_v1.run_id": {
+    "name": "关联运行ID",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "audit_events_v1.workspace": {
+    "name": "工作区",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "audit_events_v1.payload": {
+    "name": "结构化内容",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "audit_events_v1.prev_hash": {
+    "name": "前序事件校验值",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "audit_events_v1.seq": {
+    "name": "审计序号",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "audit_events_v1.event_id": {
+    "name": "事件ID",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "audit_events_v1.event_hash": {
+    "name": "当前事件校验值",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "audit_events_v1.protocol": {
+    "name": "协议",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "audit_events_v1.recorded_ns": {
+    "name": "记录命名空间",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "audit_events_v1.mac": {
+    "name": "消息认证码",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "platform_orders_v2.status": {
+    "name": "订单状态",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "platform_orders_v2.create_time": {
+    "name": "创建时间",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "platform_orders_v2.workspace": {
+    "name": "工作区",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "platform_orders_v2.content_hash": {
+    "name": "原始内容校验值",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "platform_orders_v2.sealed": {
+    "name": "加密原始内容",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "platform_orders_v2.shop_id": {
+    "name": "店铺标识",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "platform_orders_v2.currency": {
+    "name": "币种",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "platform_orders_v2.order_id": {
+    "name": "订单标识",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "platform_orders_v2.observed_at": {
+    "name": "本地保存／更新观察时间",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "platform_financial_transactions_v2.compensation_time": {
+    "name": "赔付时间",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "platform_financial_transactions_v2.type": {
+    "name": "交易类型",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "platform_financial_transactions_v2.workspace": {
+    "name": "工作区",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "platform_financial_transactions_v2.content_hash": {
+    "name": "原始内容校验值",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "platform_financial_transactions_v2.statement_generated_at": {
+    "name": "结算单生成时间",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "platform_financial_transactions_v2.sealed": {
+    "name": "加密原始内容",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "platform_financial_transactions_v2.shop_id": {
+    "name": "店铺标识",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "platform_financial_transactions_v2.transaction_id": {
+    "name": "财务流水标识",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "platform_financial_transactions_v2.currency": {
+    "name": "币种",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "platform_financial_transactions_v2.statement_id": {
+    "name": "结算单标识",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "platform_financial_transactions_v2.order_id": {
+    "name": "订单标识",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "platform_financial_transactions_v2.observed_at": {
+    "name": "本地保存／更新观察时间",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "platform_order_financial_summaries_v2.create_time": {
+    "name": "创建时间",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "platform_order_financial_summaries_v2.workspace": {
+    "name": "工作区",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "platform_order_financial_summaries_v2.payload": {
+    "name": "结构化内容",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "platform_order_financial_summaries_v2.calculated_at": {
+    "name": "汇总计算时间",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "platform_order_financial_summaries_v2.shop_id": {
+    "name": "店铺标识",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "platform_order_financial_summaries_v2.currency": {
+    "name": "币种",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "platform_order_financial_summaries_v2.source_hash": {
+    "name": "来源数据校验值",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "platform_order_financial_summaries_v2.order_id": {
+    "name": "订单标识",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "platform_order_sku_financial_summaries_v1.product_name": {
+    "name": "商品名称",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "platform_order_sku_financial_summaries_v1.base_fee_tax_amount": {
+    "name": "基础费用及税费",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "platform_order_sku_financial_summaries_v1.quantity": {
+    "name": "数量",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "platform_order_sku_financial_summaries_v1.base_revenue_amount": {
+    "name": "基础收入",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "platform_order_sku_financial_summaries_v1.currency": {
+    "name": "币种",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "platform_order_sku_financial_summaries_v1.source_hash": {
+    "name": "来源数据校验值",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "platform_order_sku_financial_summaries_v1.status": {
+    "name": "结算状态",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "platform_order_sku_financial_summaries_v1.sku_name": {
+    "name": "SKU名称",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "platform_order_sku_financial_summaries_v1.adjustment_amount": {
+    "name": "调整金额合计",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "platform_order_sku_financial_summaries_v1.adjustment_statement_id": {
+    "name": "调整结算单ID",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "platform_order_sku_financial_summaries_v1.workspace": {
+    "name": "工作区",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "platform_order_sku_financial_summaries_v1.shop_id": {
+    "name": "店铺标识",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "platform_order_sku_financial_summaries_v1.order_id": {
+    "name": "订单标识",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "platform_order_sku_financial_summaries_v1.net_settlement_amount": {
+    "name": "合计净结算",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "platform_order_sku_financial_summaries_v1.sku_id": {
+    "name": "SKU标识",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "platform_order_sku_financial_summaries_v1.base_settlement_amount": {
+    "name": "基础净结算",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "platform_order_sku_financial_summaries_v1.calculated_at": {
+    "name": "汇总计算时间",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "platform_order_sku_financial_summaries_v1.base_statement_id": {
+    "name": "基础结算单ID",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "platform_order_sku_financial_summaries_v1.order_create_time": {
+    "name": "订单创建时间",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "platform_order_sku_financial_summaries_v1.adjustment_details": {
+    "name": "逐条调整明细列表",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "platform_order_sku_financial_summaries_v1.base_shipping_cost_amount": {
+    "name": "基础运费",
+    "source": "observed_api_structure_and_project_terms"
+  },
+  "platform_order_sku_financial_summaries_v1.adjustment_type": {
+    "name": "调整类型",
+    "source": "observed_api_structure_and_project_terms"
+  }
+}

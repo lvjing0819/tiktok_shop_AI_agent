@@ -27,6 +27,10 @@ def order(id, day, **values):
 
 
 def write(source, window, data, complete=True, workspace='default', retrieved_at=None):
+    if source=='finance':
+        rows=[{**r,'order_create_time':r.get('order_create_time',r.get('statement_time'))} for r in data.get('rows',[])]
+        orders={r['order_id']:{'id':r['order_id'],'create_time':r['order_create_time'],'has_transactions':True} for r in rows}
+        data={**data,'rows':rows,'cohort_orders':list(orders.values()),'date_basis':'order_created_date_local_v2'}
     snap = {'id': s.key(workspace, '1', source, window.start_date, window.end_date), 'source': source,
             'shop_id': '1', 'start_date': str(window.start_date), 'end_date': str(window.end_date),
             'complete': complete, 'retrieved_at': retrieved_at or time.time(), 'evidence': [], 'data': data}
@@ -74,7 +78,7 @@ def test_local_midnight_and_statement_utc_do_not_mix():
     st = {'id': 's', 'statement_time': created, 'currency': 'MYR', 'settlement_amount': '0.30'}
     tx = {'id': 'tx', 'statement_id': 's', 'statement_time': created, 'currency': 'MYR', 'type': 'ORDER', 'order_id': 'a', 'settlement_amount': '0.30'}
     write('finance', W, {'statements': [st], 'rows': [tx]})
-    for day, orders, amount in [('2026-11-18', 0, '0.30'), ('2026-11-19', 1, '0')]:
+    for day, orders, amount in [('2026-11-18', 0, '0'), ('2026-11-19', 1, '0.30')]:
         r = a.report('default', s.Window(start_date=day, end_date=day, site='MY'))['shops'][0]['current']
         assert r['orders']['total'] == orders and r['finance']['net_settlement'] == amount
 
@@ -142,18 +146,17 @@ def test_periodic_ledger_sync_is_low_priority_bounded_and_does_not_overlap(monke
     sync.tick(); assert len(store.list_records('analytics_job')) == 1
 
 
-def test_finance_checkpoints_publish_each_statement(monkeypatch):
+def test_finance_checkpoints_publish_each_order(monkeypatch):
     async def request(workspace, shop, path, query, body=None):
-        if path.endswith('/statements'):
-            return {'data': {'statements': [{'id': '1', 'statement_time': stamp('2026-11-19','UTC'), 'currency': 'MYR'},
-                                             {'id': '2', 'statement_time': stamp('2026-11-20','UTC'), 'currency': 'MYR'}]}}
-        return {'data': {'transactions': [{'id': 'tx', 'settlement_amount': '1'}]}}
-    monkeypatch.setattr(s, 'request', request)
-    progress = []
-    result = asyncio.run(s.fetch_source('default', SHOP, 'finance', W, progress=lambda snap, counts: progress.append((snap, counts))))
-    assert result['complete'] and len(progress) == 2
-    assert progress[0][1]['statements_read'] == 1 and progress[1][1]['statements_read'] == 2
-    assert all(not snap['complete'] for snap, _ in progress)
+        if path.endswith('/orders/search'):
+            return {'data':{'orders':[order('1','2026-11-19'),order('2','2026-11-20')]}}
+        identity=path.split('/')[-2]
+        return {'data':{'order_id':identity,'currency':'MYR','sku_transactions':[{'sku_id':'x','statement_id':'future','settlement_amount':'1'}]}}
+    monkeypatch.setattr(s,'request',request)
+    progress=[]
+    result=asyncio.run(s.fetch_source('default',SHOP,'finance',W,progress=lambda snap,counts:progress.append((snap,counts))))
+    assert result['complete'] and len(result['data']['rows'])==2
+    assert len(progress)==2 and progress[-1][1]['orders_read']==2
 
 
 def test_finance_parses_each_fee_once_and_accepts_a_single_pass_stream(monkeypatch):
@@ -171,3 +174,76 @@ def test_finance_parses_each_fee_once_and_accepts_a_single_pass_stream(monkeypat
     assert result['transaction_net'] == '100.00'
     assert result['expenses'][0]['amount'] == '-10.00'
     assert result['order_count'] == 1000
+
+
+def test_cohort_finance_includes_later_settlement_but_not_older_orders(monkeypatch):
+    paths=[]
+    async def remote(workspace,shop,path,query,body=None):
+        paths.append(path)
+        if path.endswith('/orders/search'):
+            assert body['create_time_ge']==int(stamp('2026-11-14',hour=0))
+            return {'data':{'orders':[order('101','2026-11-19'),order('102','2026-11-20')]}}
+        if '/101/' in path:
+            return {'data':{'order_id':'101','currency':'MYR','sku_transactions':[{'statement_id':'future-december','settlement_amount':'12.50','revenue_amount':'15','fee_tax_amount':'-2.50'}]}}
+        return {'data':{'order_id':'102','currency':'MYR','sku_transactions':[]}}
+    monkeypatch.setattr(s,'request',remote)
+    snapshot=asyncio.run(s.fetch_source('default',SHOP,'finance',W))
+    with store.db(write=True) as conn:c.store_snapshot(conn,'default',SHOP,'finance',W,snapshot)
+    result=a.report('default',W)['shops'][0]['current']['finance']
+    assert result['net_settlement']=='12.50' and result['order_count']==1
+    assert result['zero']['orders']==0 and result['unsettled_order_count']==1
+    assert result['fees']=='-2.50' and result['paid_statement_amount'] is None
+    assert not any('/statements' in path for path in paths)
+    narrow=s.Window(start_date='2026-11-20',end_date='2026-11-20')
+    value=a.report('default',narrow)['shops'][0]['current']['finance']
+    assert value['net_settlement'] is None and value['unsettled_order_count']==1
+
+
+def test_legacy_statement_cache_is_never_reused_as_cohort_finance():
+    old={'id':s.key('default','1','finance',W.start_date,W.end_date),'shop_id':'1','source':'finance',
+        'start_date':str(W.start_date),'end_date':str(W.end_date),'complete':True,'retrieved_at':time.time(),
+        'data':{'date_basis':'statement_generated_date_UTC','statements':[],'rows':[]}}
+    store.save(old,'analytics_source')
+    assert s.snapshot('default','1','finance',W,SHOP['timezone']) is None
+
+
+def test_finance_batches_resume_without_requerying_completed_orders(monkeypatch):
+    queried=[]
+    async def remote(workspace,shop,path,query,body=None):
+        if path.endswith('/orders/search'):
+            return {'data':{'orders':[order(str(i),'2026-11-19') for i in range(45)]}}
+        identity=path.split('/')[-2];queried.append(identity)
+        return {'data':{'order_id':identity,'currency':'MYR','sku_transactions':[{'sku_id':'s','statement_id':'future','settlement_amount':'1'}]}}
+    monkeypatch.setattr(s,'request',remote)
+    resume=None
+    results=[]
+    for _ in range(3):
+        result=asyncio.run(s.fetch_source('default',SHOP,'finance',W,progress=lambda *args:None,resume=resume))
+        results.append(result);resume=result.get('finance_resume')
+        with store.db(write=True) as conn:c.store_snapshot(conn,'default',SHOP,'finance',W,result)
+    assert len(queried)==45 and len(set(queried))==45
+    assert [r['complete'] for r in results]==[False,False,True]
+    assert resume is None
+    finance=a.report('default',W)['shops'][0]['current']['finance']
+    assert finance['order_count']==45 and finance['net_settlement']=='45'
+
+
+def test_worker_finance_cursor_survives_failed_job_and_resumes(monkeypatch):
+    queried=[]
+    async def remote(workspace,shop,path,query,body=None):
+        if path.endswith('/orders/search'):
+            return {'data':{'orders':[order(str(i),'2026-11-19') for i in range(25)]}}
+        identity=path.split('/')[-2];queried.append(identity)
+        return {'data':{'order_id':identity,'currency':'MYR','sku_transactions':[{'statement_id':'later','settlement_amount':'1'}]}}
+    monkeypatch.setattr(s,'request',remote)
+    receipt=s.enqueue('default',W,source_names=('finance',),include_previous=False,only_missing=True)
+    assert s.process_one()
+    job=store.get(receipt['id'],'analytics_job')
+    assert job['status']=='queued' and len(queried)==20 and job['completed']==[]
+    job['status']='partial';store.save(job,'analytics_job')
+    resumed=s.enqueue('default',W,source_names=('finance',),include_previous=False,only_missing=True)
+    assert resumed['id']!=receipt['id']
+    assert s.process_one()
+    assert len(queried)==25 and len(set(queried))==25
+    assert store.get(resumed['id'],'analytics_job')['status']=='completed'
+    assert a.report('default',W)['shops'][0]['current']['finance']['order_count']==25

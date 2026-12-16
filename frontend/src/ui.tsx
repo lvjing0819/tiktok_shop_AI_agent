@@ -29,8 +29,12 @@ export type IconName =
   | "send"
   | "link"
   | "filter"
-  | "download";
+  | "download"
+  | "database"
+  | "bell";
 const paths: Record<IconName, ReactNode> = {
+  database: <><ellipse cx="12" cy="5" rx="8" ry="3"/><path d="M4 5v14c0 4 16 4 16 0V5M4 12c0 4 16 4 16 0"/></>,
+  bell: <><path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9M10 21h4"/></>,
   spark: (
     <>
       <path d="m12 3 2.3 6.7L21 12l-6.7 2.3L12 21l-2.3-6.7L3 12l6.7-2.3Z" />
@@ -229,6 +233,9 @@ const statusLabels: Record<string, string> = {
   queued: "排队中",
   running: "执行中",
   completed: "已完成",
+  reviewing: "审核中",
+  waiting_result: "等待后台结果",
+  review_failed: "审核未通过",
   waiting_input: "待补充",
   waiting_approval: "待审批",
   blocked: "待接入",
@@ -276,6 +283,8 @@ export function StatusBadge({
     : [
           "running",
           "queued",
+          "reviewing",
+          "waiting_result",
           "IN_TRANSIT",
           "AWAITING_COLLECTION",
           "connecting",

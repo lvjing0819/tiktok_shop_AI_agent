@@ -168,7 +168,31 @@ async def _route(session_id, shop, text, messages, session):
         ctx={'workspace':shop,'run_id':str(uuid4()),'step_id':'task',
              'attempt_id':str(uuid4()),'assert_current':fence,'deadline_monotonic':deadline,'session_id':session_id,'user_question':text}
         async with task_scope(ctx) as task:
-            outcome=await dispatch(session_id, shop, text, messages, session, ctx)
+            from app import completion_review as cr
+            frozen=cr.brief(text,'本轮Agent任务')
+            brief_token=cr.current_brief.set(frozen)
+            try:
+                outcome=await dispatch(session_id, shop, text, messages, session, ctx)
+                run=outcome.get('run',{})
+                run['review_brief']=frozen
+                if run.get('status')=='completed':
+                    if run.get('route')=='plan_operation':
+                        checked=cr.outcome(frozen,'pending','运营任务已建立，目标完成情况由任务结束后的独立审核确认。')
+                        run['status']='in_progress'
+                    else:
+                        report_ref=run.get('report') or {}
+                        report=store.get(report_ref.get('id',''),report_ref.get('type','')+'_report',shop) if report_ref else None
+                        checked=(report or {}).get('completion_review')
+                        if not checked or checked.get('brief_hash')!=frozen['hash']:
+                            actual={k:run[k] for k in ('answer','resolved_account','start_date','end_date','media_preflight') if k in run}
+                            checked=await asyncio.to_thread(cr.review,frozen,{'conversation':{'data':actual,'evidence':run.get('evidence',[])}},answer=run.get('answer'))
+                        if checked['verdict']!='passed':
+                            run['status']='needs_input'
+                            outcome['answer']='审核提醒：'+checked['summary']+'\n\n'+outcome['answer']
+                    run['completion_review']=checked
+                    with store.db(write=True) as conn:
+                        cr.record(conn,shop,'conversation:'+run['id'],checked,url='/?view=notifications')
+            finally:cr.current_brief.reset(brief_token)
             if outcome.get('run',{}).get('status')=='needs_input' and task.created and not task.failed and not task.closed:
                 from app.sandbox_idle import park
                 await park(task,source_kind='conversation_run',source_id=outcome['run']['id'],session_id=session_id)
@@ -178,8 +202,8 @@ async def _route(session_id, shop, text, messages, session):
 async def dispatch(session_id, shop, text, messages, session, execution_ctx):
     context = dict(session.get("query_context") or {})
     instruction = (
-        "你负责内部运营会话的轻量路由。每轮必须且只能选择一个提供的函数。复合目标、跨领域任务可走plan_operation，由Leader拆分；不要求用户自己逐项拆解。"
-        "广告消耗/广告户/GMV Max走Ads；自然账号粉丝/作品/评论/热门词走Social；卖家店铺列表走list_shop_shops，商品目录/订单/渠道展示库存走query_shop；实物库存、大陆仓/海外仓库存、选品和上架准备走plan_operation。同一店铺可同时查订单与库存等多项。即梦连接预检、图片和视频制作属于内容策划Agent：只有当前协作角色是内容策划Agent时才可调用test_media_connection；用户要求真实生成图片/视频时必须调用plan_operation交由Leader规划，并分配给content Agent。明确要求生成时execute=true，仍须遵守外部操作审批和用户积分上限；不允许商品运营Agent直接调用媒体工具。普通讨论用reply。"
+        "数据库表结构、字段含义、主键、行数查询走plan_operation，由product角色使用database.catalog，只读，不执行SQL或建表。你负责内部运营会话的轻量路由。每轮必须且只能选择一个提供的函数。复合目标、跨领域任务可走plan_operation，由Leader拆分；不要求用户自己逐项拆解。"
+        "广告消耗/广告户/GMV Max走Ads；自然账号粉丝/作品/评论/热门词走Social；卖家店铺列表走list_shop_shops，商品目录/订单/渠道展示库存走query_shop；实物库存、大陆仓/海外仓库存、选品和上架准备走plan_operation。同一店铺可同时查订单与库存等多项。店铺达人邀请、联盟定向合作及邀请进度查询走plan_operation，交由Leader使用product角色的affiliate.prepare/affiliate.invite/affiliate.status；商品由当前任务指定，真实邀请须遵守写入审批，不得将启动或搜索结果称为邀请成功。即梦连接预检、图片和视频制作属于内容策划Agent：只有当前协作角色是内容策划Agent时才可调用test_media_connection；用户要求真实生成图片/视频时必须调用plan_operation交由Leader规划，并分配给content Agent。明确要求生成时execute=true，仍须遵守外部操作审批和用户积分上限；不允许商品运营Agent直接调用媒体工具。普通讨论用reply。"
         "优先当前用户要求，依据最近对话和query_context解析'这个账户、那前天呢'等指代。"
         "账户缺失时仍可query_ads，由后端列出真实授权账户追问，不编造ID或维护别名映射。"
         "昨天/前天使用relative_date，不自己按服务器日期换算；明确日期传start_date和end_date。"

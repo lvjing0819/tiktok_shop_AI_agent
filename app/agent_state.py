@@ -9,8 +9,10 @@ from app.tool_registry import ExecutionError
 TRANSITIONS = {
     'draft':{'queued','draft','waiting_input','cancelled'},
     'queued':{'running','cancelled'},
-    'running':{'running','completed','failed','blocked','waiting_input','waiting_approval','budget_exceeded','cancelled'},
-    'waiting_input':{'draft','waiting_input','queued','cancelled'},
+    'running':{'running','reviewing','waiting_result','completed','failed','blocked','waiting_input','waiting_approval','budget_exceeded','cancelled'},
+    'reviewing':{'completed','waiting_input','failed','budget_exceeded','cancelled'},
+    'waiting_result':{'running','cancelled','waiting_input'},
+    'waiting_input':{'draft','waiting_input','queued','reviewing','cancelled'},
     'waiting_approval':{'queued','rejected','draft','cancelled'},
     'failed':{'queued','draft','waiting_input','cancelled'},
     'blocked':{'queued','draft','waiting_input','cancelled'},
@@ -23,11 +25,12 @@ TRANSITIONS = {
 
 STEP_TRANSITIONS = {
     'pending':{'running','cancelled'},
-    'running':{'completed','failed','waiting_input','blocked','waiting_approval','cancelled'},
+    'running':{'completed','waiting_result','failed','waiting_input','blocked','waiting_approval','cancelled'},
     'failed':{'pending','cancelled'},
     'waiting_input':{'pending','cancelled'},
     'blocked':{'pending','cancelled'},
     'waiting_approval':{'pending','cancelled'},
+    'waiting_result':{'running','cancelled'},
     'completed':set(), 'cancelled':set(),
 }
 

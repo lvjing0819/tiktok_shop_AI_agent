@@ -1,0 +1,817 @@
+{
+  "version": "2026-12-12-v1",
+  "fields": [
+    {
+      "column": "fee__affiliate_ads_commission_amount",
+      "name": "达人广告佣金",
+      "path": "fee_tax_breakdown.fee.affiliate_ads_commission_amount",
+      "category": "fee",
+      "contributory": true
+    },
+    {
+      "column": "fee__affiliate_commission_amount",
+      "name": "达人标准佣金",
+      "path": "fee_tax_breakdown.fee.affiliate_commission_amount",
+      "category": "fee",
+      "contributory": true
+    },
+    {
+      "column": "fee__affiliate_commission_amount_before_pit",
+      "name": "扣除个人所得税前达人佣金",
+      "path": "fee_tax_breakdown.fee.affiliate_commission_amount_before_pit",
+      "category": "fee",
+      "contributory": false
+    },
+    {
+      "column": "fee__affiliate_commission_deposit",
+      "name": "达人佣金预留",
+      "path": "fee_tax_breakdown.fee.affiliate_commission_deposit",
+      "category": "fee",
+      "contributory": true
+    },
+    {
+      "column": "fee__affiliate_commission_release",
+      "name": "达人佣金预留释放",
+      "path": "fee_tax_breakdown.fee.affiliate_commission_release",
+      "category": "fee",
+      "contributory": true
+    },
+    {
+      "column": "fee__affiliate_partner_commission_amount",
+      "name": "联盟合作伙伴佣金",
+      "path": "fee_tax_breakdown.fee.affiliate_partner_commission_amount",
+      "category": "fee",
+      "contributory": true
+    },
+    {
+      "column": "fee__ai_business_autopilot_marketing_cost",
+      "name": "AI业务自动运营营销成本",
+      "path": "fee_tax_breakdown.fee.ai_business_autopilot_marketing_cost",
+      "category": "fee",
+      "contributory": true
+    },
+    {
+      "column": "fee__auto_post_shoppable_video_commission_fee",
+      "name": "自动发布可购物视频佣金费用",
+      "path": "fee_tax_breakdown.fee.auto_post_shoppable_video_commission_fee",
+      "category": "fee",
+      "contributory": true
+    },
+    {
+      "column": "fee__bonus_cashback_service_fee_amount",
+      "name": "返现计划服务费",
+      "path": "fee_tax_breakdown.fee.bonus_cashback_service_fee_amount",
+      "category": "fee",
+      "contributory": true
+    },
+    {
+      "column": "fee__brand_amplification_program_commission",
+      "name": "品牌放大项目佣金",
+      "path": "fee_tax_breakdown.fee.brand_amplification_program_commission",
+      "category": "fee",
+      "contributory": true
+    },
+    {
+      "column": "fee__brand_amplification_program_fee_tax",
+      "name": "品牌放大项目费用税费",
+      "path": "fee_tax_breakdown.fee.brand_amplification_program_fee_tax",
+      "category": "fee",
+      "contributory": true
+    },
+    {
+      "column": "fee__brand_campaign_fee",
+      "name": "品牌活动费用",
+      "path": "fee_tax_breakdown.fee.brand_campaign_fee",
+      "category": "fee",
+      "contributory": true
+    },
+    {
+      "column": "fee__brand_campaign_fee_tax",
+      "name": "品牌活动费用税费",
+      "path": "fee_tax_breakdown.fee.brand_campaign_fee_tax",
+      "category": "fee",
+      "contributory": true
+    },
+    {
+      "column": "fee__buyer_fault_return_shipping_fee",
+      "name": "买家责任退货运输费用",
+      "path": "fee_tax_breakdown.fee.buyer_fault_return_shipping_fee",
+      "category": "fee",
+      "contributory": true
+    },
+    {
+      "column": "fee__campaign_period_fee_cfp_amount",
+      "name": "活动期间费用CFP金额",
+      "path": "fee_tax_breakdown.fee.campaign_period_fee_cfp_amount",
+      "category": "fee",
+      "contributory": true
+    },
+    {
+      "column": "fee__campaign_period_fee_cfp_tax_amount",
+      "name": "活动期间费用CFP税费金额",
+      "path": "fee_tax_breakdown.fee.campaign_period_fee_cfp_tax_amount",
+      "category": "fee",
+      "contributory": true
+    },
+    {
+      "column": "fee__campaign_period_fee_sp_amount",
+      "name": "活动期间费用SP金额",
+      "path": "fee_tax_breakdown.fee.campaign_period_fee_sp_amount",
+      "category": "fee",
+      "contributory": true
+    },
+    {
+      "column": "fee__campaign_period_fee_sp_tax_amount",
+      "name": "活动期间费用SP税费金额",
+      "path": "fee_tax_breakdown.fee.campaign_period_fee_sp_tax_amount",
+      "category": "fee",
+      "contributory": true
+    },
+    {
+      "column": "fee__campaign_resource_fee",
+      "name": "活动资源费用",
+      "path": "fee_tax_breakdown.fee.campaign_resource_fee",
+      "category": "fee",
+      "contributory": true
+    },
+    {
+      "column": "fee__category_led_campaign_fee_amount",
+      "name": "类目主导活动费用金额",
+      "path": "fee_tax_breakdown.fee.category_led_campaign_fee_amount",
+      "category": "fee",
+      "contributory": true
+    },
+    {
+      "column": "fee__category_led_campaign_fee_tax_amount",
+      "name": "类目主导活动费用税费金额",
+      "path": "fee_tax_breakdown.fee.category_led_campaign_fee_tax_amount",
+      "category": "fee",
+      "contributory": true
+    },
+    {
+      "column": "fee__cofunded_creator_bonus_amount",
+      "name": "共同承担达人奖励金额",
+      "path": "fee_tax_breakdown.fee.cofunded_creator_bonus_amount",
+      "category": "fee",
+      "contributory": true
+    },
+    {
+      "column": "fee__cofunded_promotion_service_fee_amount",
+      "name": "共同承担推广服务费用金额",
+      "path": "fee_tax_breakdown.fee.cofunded_promotion_service_fee_amount",
+      "category": "fee",
+      "contributory": true
+    },
+    {
+      "column": "fee__cps_shop_ads_commission_tax_amount",
+      "name": "CPS店铺广告佣金税费金额",
+      "path": "fee_tax_breakdown.fee.cps_shop_ads_commission_tax_amount",
+      "category": "fee",
+      "contributory": true
+    },
+    {
+      "column": "fee__credit_card_handling_fee_amount",
+      "name": "信用卡手续费",
+      "path": "fee_tax_breakdown.fee.credit_card_handling_fee_amount",
+      "category": "fee",
+      "contributory": true
+    },
+    {
+      "column": "fee__dt_handling_fee_amount",
+      "name": "DT处理费用金额",
+      "path": "fee_tax_breakdown.fee.dt_handling_fee_amount",
+      "category": "fee",
+      "contributory": true
+    },
+    {
+      "column": "fee__dynamic_commission_amount",
+      "name": "动态佣金",
+      "path": "fee_tax_breakdown.fee.dynamic_commission_amount",
+      "category": "fee",
+      "contributory": true
+    },
+    {
+      "column": "fee__epr_pob_service_fee_amount",
+      "name": "EPR POB服务费",
+      "path": "fee_tax_breakdown.fee.epr_pob_service_fee_amount",
+      "category": "fee",
+      "contributory": true
+    },
+    {
+      "column": "fee__external_affiliate_marketing_fee_amount",
+      "name": "外部联盟营销费用金额",
+      "path": "fee_tax_breakdown.fee.external_affiliate_marketing_fee_amount",
+      "category": "fee",
+      "contributory": true
+    },
+    {
+      "column": "fee__failed_delivery_shipping_fee",
+      "name": "失败配送运输费用",
+      "path": "fee_tax_breakdown.fee.failed_delivery_shipping_fee",
+      "category": "fee",
+      "contributory": true
+    },
+    {
+      "column": "fee__fee_per_item_sold_amount",
+      "name": "每件售出商品服务费",
+      "path": "fee_tax_breakdown.fee.fee_per_item_sold_amount",
+      "category": "fee",
+      "contributory": true
+    },
+    {
+      "column": "fee__flash_sales_service_fee_amount",
+      "name": "限时销售服务费用金额",
+      "path": "fee_tax_breakdown.fee.flash_sales_service_fee_amount",
+      "category": "fee",
+      "contributory": true
+    },
+    {
+      "column": "fee__gmv_max_ad_fee_amount",
+      "name": "GMV Max广告费",
+      "path": "fee_tax_breakdown.fee.gmv_max_ad_fee_amount",
+      "category": "fee",
+      "contributory": true
+    },
+    {
+      "column": "fee__gmv_max_coupon_fee",
+      "name": "GMV Max优惠券费用",
+      "path": "fee_tax_breakdown.fee.gmv_max_coupon_fee",
+      "category": "fee",
+      "contributory": true
+    },
+    {
+      "column": "fee__installation_service_fee",
+      "name": "安装服务费用",
+      "path": "fee_tax_breakdown.fee.installation_service_fee",
+      "category": "fee",
+      "contributory": true
+    },
+    {
+      "column": "fee__insurance_claim_adjustment",
+      "name": "保险申领调整",
+      "path": "fee_tax_breakdown.fee.insurance_claim_adjustment",
+      "category": "fee",
+      "contributory": true
+    },
+    {
+      "column": "fee__insurance_claim_adjustment_amount",
+      "name": "保险申领调整金额",
+      "path": "fee_tax_breakdown.fee.insurance_claim_adjustment_amount",
+      "category": "fee",
+      "contributory": true
+    },
+    {
+      "column": "fee__insurance_fee",
+      "name": "保险费用",
+      "path": "fee_tax_breakdown.fee.insurance_fee",
+      "category": "fee",
+      "contributory": true
+    },
+    {
+      "column": "fee__live_specials_fee_amount",
+      "name": "直播特卖费用金额",
+      "path": "fee_tax_breakdown.fee.live_specials_fee_amount",
+      "category": "fee",
+      "contributory": true
+    },
+    {
+      "column": "fee__mall_service_fee_amount",
+      "name": "商城服务费用金额",
+      "path": "fee_tax_breakdown.fee.mall_service_fee_amount",
+      "category": "fee",
+      "contributory": true
+    },
+    {
+      "column": "fee__new_customer_growth_package_fee",
+      "name": "新客增长服务包费用",
+      "path": "fee_tax_breakdown.fee.new_customer_growth_package_fee",
+      "category": "fee",
+      "contributory": true
+    },
+    {
+      "column": "fee__platform_commission_amount",
+      "name": "平台佣金",
+      "path": "fee_tax_breakdown.fee.platform_commission_amount",
+      "category": "fee",
+      "contributory": true
+    },
+    {
+      "column": "fee__platform_semi_managed_commission_fee",
+      "name": "平台半托管佣金费用",
+      "path": "fee_tax_breakdown.fee.platform_semi_managed_commission_fee",
+      "category": "fee",
+      "contributory": true
+    },
+    {
+      "column": "fee__platform_semi_managed_commission_fee_tax",
+      "name": "平台半托管佣金费用税费",
+      "path": "fee_tax_breakdown.fee.platform_semi_managed_commission_fee_tax",
+      "category": "fee",
+      "contributory": true
+    },
+    {
+      "column": "fee__platform_special_service_fee_amount",
+      "name": "平台专项服务费用金额",
+      "path": "fee_tax_breakdown.fee.platform_special_service_fee_amount",
+      "category": "fee",
+      "contributory": true
+    },
+    {
+      "column": "fee__pre_order_service_fee_amount",
+      "name": "预售订单服务费用金额",
+      "path": "fee_tax_breakdown.fee.pre_order_service_fee_amount",
+      "category": "fee",
+      "contributory": true
+    },
+    {
+      "column": "fee__referral_fee_amount",
+      "name": "推荐服务费",
+      "path": "fee_tax_breakdown.fee.referral_fee_amount",
+      "category": "fee",
+      "contributory": true
+    },
+    {
+      "column": "fee__refund_administration_fee_amount",
+      "name": "退款管理费",
+      "path": "fee_tax_breakdown.fee.refund_administration_fee_amount",
+      "category": "fee",
+      "contributory": true
+    },
+    {
+      "column": "fee__seller_funded_user_spoint_service_fee",
+      "name": "商家资助用户积分服务费用",
+      "path": "fee_tax_breakdown.fee.seller_funded_user_spoint_service_fee",
+      "category": "fee",
+      "contributory": true
+    },
+    {
+      "column": "fee__seller_growth_fee_amount",
+      "name": "商家增长费用金额",
+      "path": "fee_tax_breakdown.fee.seller_growth_fee_amount",
+      "category": "fee",
+      "contributory": true
+    },
+    {
+      "column": "fee__seller_paylater_handling_fee_amount",
+      "name": "商家先买后付处理费用金额",
+      "path": "fee_tax_breakdown.fee.seller_paylater_handling_fee_amount",
+      "category": "fee",
+      "contributory": true
+    },
+    {
+      "column": "fee__sfp_service_fee_amount",
+      "name": "免运计划服务费（SFP）",
+      "path": "fee_tax_breakdown.fee.sfp_service_fee_amount",
+      "category": "fee",
+      "contributory": true
+    },
+    {
+      "column": "fee__shipping_fee_guarantee_service_fee",
+      "name": "运费保障服务费",
+      "path": "fee_tax_breakdown.fee.shipping_fee_guarantee_service_fee",
+      "category": "fee",
+      "contributory": true
+    },
+    {
+      "column": "fee__shipping_insurance_fee_tax_amount",
+      "name": "运费保险税费",
+      "path": "fee_tax_breakdown.fee.shipping_insurance_fee_tax_amount",
+      "category": "fee",
+      "contributory": true
+    },
+    {
+      "column": "fee__smart_promotion_fee_amount",
+      "name": "智能推广费用金额",
+      "path": "fee_tax_breakdown.fee.smart_promotion_fee_amount",
+      "category": "fee",
+      "contributory": true
+    },
+    {
+      "column": "fee__smart_shipping_fee_amount",
+      "name": "智能运输费用金额",
+      "path": "fee_tax_breakdown.fee.smart_shipping_fee_amount",
+      "category": "fee",
+      "contributory": true
+    },
+    {
+      "column": "fee__store_gmv_growth_package_fee",
+      "name": "店铺GMV增长服务包费用",
+      "path": "fee_tax_breakdown.fee.store_gmv_growth_package_fee",
+      "category": "fee",
+      "contributory": true
+    },
+    {
+      "column": "fee__tap_shop_ads_commission",
+      "name": "TAP店铺广告佣金",
+      "path": "fee_tax_breakdown.fee.tap_shop_ads_commission",
+      "category": "fee",
+      "contributory": true
+    },
+    {
+      "column": "fee__target_product_gmv_growth_package_fee",
+      "name": "指定商品GMV增长服务包费用",
+      "path": "fee_tax_breakdown.fee.target_product_gmv_growth_package_fee",
+      "category": "fee",
+      "contributory": true
+    },
+    {
+      "column": "fee__transaction_fee_amount",
+      "name": "支付交易手续费",
+      "path": "fee_tax_breakdown.fee.transaction_fee_amount",
+      "category": "fee",
+      "contributory": true
+    },
+    {
+      "column": "fee__tsp_commission_amount",
+      "name": "TSP佣金金额",
+      "path": "fee_tax_breakdown.fee.tsp_commission_amount",
+      "category": "fee",
+      "contributory": true
+    },
+    {
+      "column": "fee__vn_fix_infrastructure_fee",
+      "name": "平台基础设施费（API原字段含VN）",
+      "path": "fee_tax_breakdown.fee.vn_fix_infrastructure_fee",
+      "category": "fee",
+      "contributory": true
+    },
+    {
+      "column": "fee__voucher_xtra_service_fee_amount",
+      "name": "Voucher Xtra计划服务费",
+      "path": "fee_tax_breakdown.fee.voucher_xtra_service_fee_amount",
+      "category": "fee",
+      "contributory": true
+    },
+    {
+      "column": "tax__anti_dumping_duty_amount",
+      "name": "反倾销关税金额",
+      "path": "fee_tax_breakdown.tax.anti_dumping_duty_amount",
+      "category": "tax",
+      "contributory": true
+    },
+    {
+      "column": "tax__article_22_income_tax_withheld",
+      "name": "第22条所得税代扣",
+      "path": "fee_tax_breakdown.tax.article_22_income_tax_withheld",
+      "category": "tax",
+      "contributory": true
+    },
+    {
+      "column": "tax__auto_post_shoppable_video_sales_tax",
+      "name": "自动发布可购物视频销售税费",
+      "path": "fee_tax_breakdown.tax.auto_post_shoppable_video_sales_tax",
+      "category": "tax",
+      "contributory": true
+    },
+    {
+      "column": "tax__cedular_tax",
+      "name": "分类税税费",
+      "path": "fee_tax_breakdown.tax.cedular_tax",
+      "category": "tax",
+      "contributory": true
+    },
+    {
+      "column": "tax__customs_clearance_amount",
+      "name": "海关清关金额",
+      "path": "fee_tax_breakdown.tax.customs_clearance_amount",
+      "category": "tax",
+      "contributory": true
+    },
+    {
+      "column": "tax__customs_duty_amount",
+      "name": "海关关税金额",
+      "path": "fee_tax_breakdown.tax.customs_duty_amount",
+      "category": "tax",
+      "contributory": true
+    },
+    {
+      "column": "tax__gst_amount",
+      "name": "商品与服务税（GST）",
+      "path": "fee_tax_breakdown.tax.gst_amount",
+      "category": "tax",
+      "contributory": true
+    },
+    {
+      "column": "tax__import_vat_amount",
+      "name": "进口增值税",
+      "path": "fee_tax_breakdown.tax.import_vat_amount",
+      "category": "tax",
+      "contributory": true
+    },
+    {
+      "column": "tax__isr_amount",
+      "name": "所得税（ISR）",
+      "path": "fee_tax_breakdown.tax.isr_amount",
+      "category": "tax",
+      "contributory": true
+    },
+    {
+      "column": "tax__iva_amount",
+      "name": "增值税（IVA）",
+      "path": "fee_tax_breakdown.tax.iva_amount",
+      "category": "tax",
+      "contributory": true
+    },
+    {
+      "column": "tax__new_customer_growth_package_fee_tax",
+      "name": "新客增长服务包税费",
+      "path": "fee_tax_breakdown.tax.new_customer_growth_package_fee_tax",
+      "category": "tax",
+      "contributory": true
+    },
+    {
+      "column": "tax__pit_amount",
+      "name": "个人所得税（PIT）",
+      "path": "fee_tax_breakdown.tax.pit_amount",
+      "category": "tax",
+      "contributory": true
+    },
+    {
+      "column": "tax__sales_tax_referral_fee_amount",
+      "name": "推荐服务费销售税",
+      "path": "fee_tax_breakdown.tax.sales_tax_referral_fee_amount",
+      "category": "tax",
+      "contributory": true
+    },
+    {
+      "column": "tax__smart_promotion_fee_tax_amount",
+      "name": "智能推广费用税费金额",
+      "path": "fee_tax_breakdown.tax.smart_promotion_fee_tax_amount",
+      "category": "tax",
+      "contributory": true
+    },
+    {
+      "column": "tax__sst_amount",
+      "name": "销售与服务税（SST）",
+      "path": "fee_tax_breakdown.tax.sst_amount",
+      "category": "tax",
+      "contributory": true
+    },
+    {
+      "column": "tax__store_gmv_growth_package_fee_sales_tax",
+      "name": "店铺GMV增长服务包销售税",
+      "path": "fee_tax_breakdown.tax.store_gmv_growth_package_fee_sales_tax",
+      "category": "tax",
+      "contributory": true
+    },
+    {
+      "column": "tax__target_product_gmv_growth_package_tax",
+      "name": "指定商品GMV增长服务包税费",
+      "path": "fee_tax_breakdown.tax.target_product_gmv_growth_package_tax",
+      "category": "tax",
+      "contributory": true
+    },
+    {
+      "column": "tax__vat_amount",
+      "name": "增值税（VAT）",
+      "path": "fee_tax_breakdown.tax.vat_amount",
+      "category": "tax",
+      "contributory": true
+    },
+    {
+      "column": "revenue__cod_service_fee_amount",
+      "name": "货到付款服务费用金额",
+      "path": "revenue_breakdown.cod_service_fee_amount",
+      "category": "revenue",
+      "contributory": true
+    },
+    {
+      "column": "revenue__distant_item_fee_amount",
+      "name": "偏远商品费用金额",
+      "path": "revenue_breakdown.distant_item_fee_amount",
+      "category": "revenue",
+      "contributory": true
+    },
+    {
+      "column": "revenue__refund_cod_service_fee_amount",
+      "name": "货到付款服务费退还",
+      "path": "revenue_breakdown.refund_cod_service_fee_amount",
+      "category": "revenue",
+      "contributory": true
+    },
+    {
+      "column": "revenue__refund_subtotal_before_discount_amount",
+      "name": "优惠前退款小计",
+      "path": "revenue_breakdown.refund_subtotal_before_discount_amount",
+      "category": "revenue",
+      "contributory": true
+    },
+    {
+      "column": "revenue__seller_discount_amount",
+      "name": "商家优惠金额",
+      "path": "revenue_breakdown.seller_discount_amount",
+      "category": "revenue",
+      "contributory": true
+    },
+    {
+      "column": "revenue__seller_discount_refund_amount",
+      "name": "商家优惠返还金额",
+      "path": "revenue_breakdown.seller_discount_refund_amount",
+      "category": "revenue",
+      "contributory": true
+    },
+    {
+      "column": "revenue__subtotal_before_discount_amount",
+      "name": "优惠前商品小计",
+      "path": "revenue_breakdown.subtotal_before_discount_amount",
+      "category": "revenue",
+      "contributory": true
+    },
+    {
+      "column": "shipping__actual_shipping_fee_amount",
+      "name": "实际物流运费",
+      "path": "shipping_cost_breakdown.actual_shipping_fee_amount",
+      "category": "shipping",
+      "contributory": true
+    },
+    {
+      "column": "shipping__customer_paid_shipping_fee_amount",
+      "name": "买家承担运费",
+      "path": "shipping_cost_breakdown.customer_paid_shipping_fee_amount",
+      "category": "shipping",
+      "contributory": true
+    },
+    {
+      "column": "shipping__distant_shipping_fee_amount",
+      "name": "偏远运输费用金额",
+      "path": "shipping_cost_breakdown.distant_shipping_fee_amount",
+      "category": "shipping",
+      "contributory": true
+    },
+    {
+      "column": "shipping__exchange_shipping_fee_amount",
+      "name": "换货运输费用金额",
+      "path": "shipping_cost_breakdown.exchange_shipping_fee_amount",
+      "category": "shipping",
+      "contributory": true
+    },
+    {
+      "column": "shipping__failed_delivery_subsidy_amount",
+      "name": "失败配送补贴金额",
+      "path": "shipping_cost_breakdown.failed_delivery_subsidy_amount",
+      "category": "shipping",
+      "contributory": true
+    },
+    {
+      "column": "shipping__fbt_free_shipping_fee_amount",
+      "name": "FBT免费运输费用金额",
+      "path": "shipping_cost_breakdown.fbt_free_shipping_fee_amount",
+      "category": "shipping",
+      "contributory": true
+    },
+    {
+      "column": "shipping__fbt_fulfillment_fee_reimbursement_amount",
+      "name": "FBT履约费用赔付金额",
+      "path": "shipping_cost_breakdown.fbt_fulfillment_fee_reimbursement_amount",
+      "category": "shipping",
+      "contributory": true
+    },
+    {
+      "column": "shipping__fbt_key_merchant_subsidy",
+      "name": "FBT重点商家补贴",
+      "path": "shipping_cost_breakdown.fbt_key_merchant_subsidy",
+      "category": "shipping",
+      "contributory": true
+    },
+    {
+      "column": "shipping__fbt_overall_merchant_subsidy",
+      "name": "FBT整体商家补贴",
+      "path": "shipping_cost_breakdown.fbt_overall_merchant_subsidy",
+      "category": "shipping",
+      "contributory": true
+    },
+    {
+      "column": "shipping__free_return_subsidy_amount",
+      "name": "免费退货补贴金额",
+      "path": "shipping_cost_breakdown.free_return_subsidy_amount",
+      "category": "shipping",
+      "contributory": true
+    },
+    {
+      "column": "shipping__fuel_surcharge_fee_amount",
+      "name": "燃油附加费用金额",
+      "path": "shipping_cost_breakdown.fuel_surcharge_fee_amount",
+      "category": "shipping",
+      "contributory": true
+    },
+    {
+      "column": "shipping__hazmat_handling_fee",
+      "name": "危险品处理费用",
+      "path": "shipping_cost_breakdown.hazmat_handling_fee",
+      "category": "shipping",
+      "contributory": true
+    },
+    {
+      "column": "shipping__hazmat_noncompliance_fee",
+      "name": "危险品不合规费用",
+      "path": "shipping_cost_breakdown.hazmat_noncompliance_fee",
+      "category": "shipping",
+      "contributory": true
+    },
+    {
+      "column": "shipping__international_leg_logistics_amount",
+      "name": "国际段物流费",
+      "path": "shipping_cost_breakdown.international_leg_logistics_amount",
+      "category": "shipping",
+      "contributory": true
+    },
+    {
+      "column": "shipping__logistics_service_fee",
+      "name": "物流服务费用",
+      "path": "shipping_cost_breakdown.logistics_service_fee",
+      "category": "shipping",
+      "contributory": true
+    },
+    {
+      "column": "shipping__non_standard_dimension_fee",
+      "name": "非标准尺寸费用",
+      "path": "shipping_cost_breakdown.non_standard_dimension_fee",
+      "category": "shipping",
+      "contributory": true
+    },
+    {
+      "column": "shipping__non_standard_weight_fee",
+      "name": "非标准重量费用",
+      "path": "shipping_cost_breakdown.non_standard_weight_fee",
+      "category": "shipping",
+      "contributory": true
+    },
+    {
+      "column": "shipping__replacement_shipping_fee_amount",
+      "name": "补发运输费用金额",
+      "path": "shipping_cost_breakdown.replacement_shipping_fee_amount",
+      "category": "shipping",
+      "contributory": true
+    },
+    {
+      "column": "shipping__return_shipping_fee_amount",
+      "name": "退货运费",
+      "path": "shipping_cost_breakdown.return_shipping_fee_amount",
+      "category": "shipping",
+      "contributory": true
+    },
+    {
+      "column": "shipping__return_shipping_fee_paid_buyer_amount",
+      "name": "买家支付的退货运费",
+      "path": "shipping_cost_breakdown.return_shipping_fee_paid_buyer_amount",
+      "category": "shipping",
+      "contributory": true
+    },
+    {
+      "column": "shipping__return_shipping_label_fee_amount",
+      "name": "退货运单标签费",
+      "path": "shipping_cost_breakdown.return_shipping_label_fee_amount",
+      "category": "shipping",
+      "contributory": true
+    },
+    {
+      "column": "shipping__seller_self_shipping_service_fee_amount",
+      "name": "卖家自发货服务费",
+      "path": "shipping_cost_breakdown.seller_self_shipping_service_fee_amount",
+      "category": "shipping",
+      "contributory": true
+    },
+    {
+      "column": "shipping__shipping_app_service_fee_amount",
+      "name": "运输应用服务费用金额",
+      "path": "shipping_cost_breakdown.shipping_app_service_fee_amount",
+      "category": "shipping",
+      "contributory": true
+    },
+    {
+      "column": "shipping__shipping_fee_discount_amount",
+      "name": "物流运费优惠",
+      "path": "shipping_cost_breakdown.shipping_fee_discount_amount",
+      "category": "shipping",
+      "contributory": true
+    },
+    {
+      "column": "shipping__shipping_fee_guarantee_reimbursement",
+      "name": "运费保障赔付",
+      "path": "shipping_cost_breakdown.shipping_fee_guarantee_reimbursement",
+      "category": "shipping",
+      "contributory": true
+    },
+    {
+      "column": "shipping__shipping_insurance_fee_amount",
+      "name": "运输保险费用金额",
+      "path": "shipping_cost_breakdown.shipping_insurance_fee_amount",
+      "category": "shipping",
+      "contributory": true
+    },
+    {
+      "column": "shipping__signature_confirmation_fee_amount",
+      "name": "签名确认费用金额",
+      "path": "shipping_cost_breakdown.signature_confirmation_fee_amount",
+      "category": "shipping",
+      "contributory": true
+    },
+    {
+      "column": "shipping__tiktok_shop_shipping_incentive_amount",
+      "name": "TikTok店铺运输激励金额",
+      "path": "shipping_cost_breakdown.tiktok_shop_shipping_incentive_amount",
+      "category": "shipping",
+      "contributory": true
+    }
+  ]
+}

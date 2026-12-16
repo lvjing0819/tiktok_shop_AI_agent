@@ -6,6 +6,8 @@ from datetime import datetime, timezone
 from app import model, memory, harness, execution_context
 from app.tool_registry import ExecutionError
 from app import prompt_security as ps
+# database.catalog is discovered through the registry for real workspace metadata.
+
 
 
 class PlanningUsage:
@@ -42,6 +44,7 @@ async def plan(workspace,question,budget=None,session_id=None,context=None,file_
             'arguments只包含用户明确给出的参数或确认过的历史条件，不能虚构内部商品ID、SKU、仓库、广告户、成本、库存。'
             '内部商品ID与外部竞品ID不同；外部选品结果需用户确认并导入商品档案，不能把竞品ID直接作为内部商品ID。'
             '不掌握店铺ID时，先用shop.discover按市场或店名读取授权店铺，再将后续shop_id绑定该步骤的selected.id；不要让用户重复提供已可发现的信息。'
+            '店铺达人邀请与联盟定向合作交给product角色：先affiliate.prepare实时核实指定商品、市场真实类目、权限、业务联系邮箱和额度，再affiliate.invite启动冻结条件的持久任务。商品SKU或平台商品ID必须由当前任务指定，不能复用其他任务商品。prepare需要明确target_count或带时区stop_at；默认沿用工具公开的粉丝、两种佣金和样品审核规则，用户可在计划中明确更改允许的参数。将invite的draft_id、revision、draft_hash分别绑定同一个prepare步骤的对应输出。写入仍须审批当前计划及已解析参数。invite返回queued/running只表示任务启动，成功人数必须以affiliate.status的confirmed_unique_invites和合作回执为准，不能把候选数、提交数或目标数说成邀请成功。每批48至50人，优先补齐不足批次；遇到结果不明不重复发送、不擅自更改截止日期或增加筛选条件。后台固定上限24小时和1500次平台调用，停止条件和预算会在准备结果中显示。'
             '资料缺失时可先读取business.catalog/business.inventory，再等待用户确认，无法拟定有效步骤时steps为空并填写clarification。'
             '依赖输出用bindings，每个绑定指明依赖step与data中的path；禁止猜测输出路径。商品档案列表是products，单个商品是product，content.draft输出id和revision；准备上架绑定content_draft_id时，同时将content_draft_revision绑定同一内容步骤的revision，不能猜测版本。'
             '商品图片允许在内部商品档案创建前生成：当用户先要做商品图时，先调用content.product_concept，根据用户提供的商品事实生成待审核标题/详情草稿和image_briefs；之后调用media.preflight，只读验证Agent后端能读取即梦账号，只有connection=connected且modelSelectionReady=true才可继续media.generate。预检不创建画布/节点、不提交生成、不消耗积分。媒体工具明确使用Seedream图片模型和Seedance视频模型，具体规格按即梦账号会员状态选择。media.generate的credit_ceiling必须来自用户明确批准的本次最高积分数；未提供时用clarification询问，不得猜测、使用--yes或扩大预算。新生成须绑定已完成content.product_concept或content.draft输出的id与revision；产品概念流程先生成图片，之后再准备店铺草稿。若返回state=awaiting_credit_approval，只展示minimumCreditCeiling并等待用户批准；批准后用返回的原projectId、nodeId、submitId与resume_node_id继续，不得新建节点。state=accepted只表示受理，后续用media.status查询同一projectId与submitId；未知状态先查询，禁止重提。TikTok Shop真实图片上传和AS_DRAFT创建只有在对应写入接口可用、店铺权限验证通过并单独审批后才执行，不得将本地商品草稿称为店铺草稿。'

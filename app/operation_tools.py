@@ -198,6 +198,12 @@ async def social(ctx,args):
 
 
 def validate_delivery(tool, data, workspace, conn=None):
+    if tool=='affiliate.prepare':
+        from app import affiliate_campaigns
+        draft=affiliate_campaigns.load(affiliate_campaigns.DRAFT,workspace,data['draft_id'])
+        if draft['hash']!=data['draft_hash'] or draft['expires_at']<time.time():
+            raise ExecutionError('达人邀请预检已过期或变更，请重新准备并确认')
+        return
     if tool=='sandbox.execute':
         # A saved stdout/file result is not a checkpoint of an arbitrary runtime.
         # Revisions require an explicit new execution; receipt recovery must not
@@ -279,4 +285,6 @@ def build_registry():
         Tool('warehouse.sync','仓库API由用户暂时留空，未接入；仅可人工维护库存。',('product',),schema({'warehouse_id':ID},['warehouse_id']),unavailable,available=False),
     ]
     from app.local_tools import tools as local_tools
-    return Registry(tools+local_tools())
+    from app.affiliate_tools import tools as affiliate_tools
+    from app.database_console import tools as database_tools
+    return Registry(tools+local_tools()+affiliate_tools()+database_tools())

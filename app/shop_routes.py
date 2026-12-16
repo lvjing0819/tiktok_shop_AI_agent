@@ -2,7 +2,23 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 from fastapi.responses import HTMLResponse, RedirectResponse
 from pydantic import BaseModel, Field
 from urllib.parse import urlsplit, parse_qs
-from app import shop_api as shop, shop_read
+from app import shop_api as shop, shop_read, shop_connections
+from fastapi.routing import APIRoute
+from fastapi.exceptions import RequestValidationError
+
+
+class SecretSafeRoute(APIRoute):
+    def get_route_handler(self):
+        original = super().get_route_handler()
+        async def handle(request):
+            try:
+                response = await original(request)
+                response.headers["Cache-Control"] = "no-store"
+                return response
+            except RequestValidationError as exc:
+                # Pydantic errors otherwise echo the original credential-bearing body.
+                raise HTTPException(422, [{"loc":e["loc"],"type":e["type"],"msg":"授权参数无效，请检查必填信息"} for e in exc.errors()]) from None
+        return handle
 
 HEADERS = {
     "Cache-Control": "no-store",
@@ -24,7 +40,32 @@ FINISH_HTML = """<!doctype html><meta charset="utf-8"><title>完成 TikTok Shop 
 
 
 def router(scope):
-    r = APIRouter(tags=["TikTok Shop seller authorization"])
+    r = APIRouter(tags=["TikTok Shop seller authorization"], route_class=SecretSafeRoute)
+
+    @r.get("/api/shop/authorizations")
+    def authorizations(workspace=Depends(scope)):
+        return shop_connections.listing(workspace)
+
+    @r.post("/api/shop/authorizations", status_code=202)
+    def add_authorization(body: shop_connections.StartAuthorization, workspace=Depends(scope)):
+        try:
+            return shop_connections.start(workspace, body)
+        except shop.ShopError as exc:
+            raise HTTPException(400, str(exc))
+
+    @r.post("/api/shop/authorizations/{connection_id}/confirm")
+    def confirm_authorization(connection_id: str, workspace=Depends(scope)):
+        try:
+            return shop_connections.confirm(workspace, connection_id)
+        except shop.ShopError as exc:
+            raise HTTPException(400, str(exc))
+
+    @r.delete("/api/shop/authorizations/{connection_id}")
+    def remove_authorization(connection_id: str, workspace=Depends(scope)):
+        try:
+            return shop_connections.remove(workspace, connection_id)
+        except shop.ShopError as exc:
+            raise HTTPException(400, str(exc))
 
     @r.get("/api/shop/connection")
     def connection(workspace=Depends(scope)):
@@ -68,7 +109,14 @@ def router(scope):
     @r.post("/api/shop/complete-redirect")
     async def complete_redirect(body: CompleteRedirect, workspace=Depends(scope)):
         try:
-            cfg = shop.config(oauth=True)
+            params = parse_qs(urlsplit(body.callback_url).query, keep_blank_values=True)
+            import hashlib
+            from app import store
+            candidate = store.get(hashlib.sha256(params.get("state", [""])[0].encode()).hexdigest(), "shop_oauth_state", "_oauth")
+            if not candidate or candidate.get("target_shop") != workspace:
+                raise shop.ShopError("回调不属于当前工作区，或授权已过期")
+            cfg = (shop_connections.grant_config(workspace, candidate["connection_id"])
+                   if candidate.get("connection_id") else shop.config(oauth=True))
             try:
                 supplied = urlsplit(body.callback_url)
                 expected = urlsplit(cfg["redirect_uri"])
@@ -120,11 +168,13 @@ def router(scope):
         except shop.ShopError as exc:
             raise HTTPException(400, str(exc))
 
+    @r.get("/api/tiktokshop/callback/{country_code}", response_class=HTMLResponse)
     @r.get("/api/tiktokshop/callback", response_class=HTMLResponse)
     @r.get(
         "/api/shop/oauth/callback", response_class=HTMLResponse, include_in_schema=False
     )
     async def callback(
+        country_code: str | None = None,
         state: str | None = Query(default=None, max_length=256),
         code: str | None = Query(default=None, max_length=4096),
         error: str | None = Query(default=None, max_length=200),
@@ -141,7 +191,7 @@ def router(scope):
             text = (
                 "卖家未完成授权，请从本机登录入口重试。"
                 if result["status"] == "denied"
-                else f"Shop 授权与店铺查询已成功，查到 {len(result['shops'])} 个店铺。请返回本机工作台。"
+                else f"Shop 授权与店铺查询已成功，查到 {len(result['shops'])} 个店铺。请返回本机工作台确认添加。"
             )
             return HTMLResponse(
                 '<meta charset="utf-8"><p>' + text + "</p>", headers=HEADERS

@@ -6,7 +6,9 @@ import {
   type FormEvent,
 } from "react";
 import { createRoot } from "react-dom/client";
+import "./theme.css";
 import "./style.css";
+import "./workbenchTheme.css";
 import "./metricStyles.css";
 import { PageMetricGuide } from "./MetricGuide";
 import {
@@ -24,11 +26,17 @@ import OperationsPanel from "./OperationsPanel";
 import BusinessPanel from "./BusinessPanel";
 import AdsPanel from "./AdsPanel";
 import LegacyPanel from "./LegacyPanel";
+import DatabasePanel from "./DatabasePanel";
+import "./database.css";
+import VideoLibrary from "./VideoLibrary";
 
 const dataViews = ["overview", "orders", "inventory", "finance"];
 const pageNames: Record<string, string> = {
   chat: "运营助手",
   operations: "运营任务",
+  database: "数据库",
+  "video-library": "视频素材数据库",
+  notifications: "通知中心",
   overview: "经营总览",
   orders: "订单中心",
   inventory: "库存管理",
@@ -138,7 +146,8 @@ function App() {
     [error, setError] = useState(""),
     [notice, setNotice] = useState(""),
     [access, setAccess] = useState(false),
-    [openedRun, setOpenedRun] = useState<string | undefined>();
+    [notificationCount,setNotificationCount] = useState<number|null>(null),
+    [openedRun, setOpenedRun] = useState<string | undefined>(() => new URLSearchParams(location.search).get("run") || undefined);
   const [prefs, setPrefs] = useState<Preferences>({
     market: "",
     brand_style: "",
@@ -174,6 +183,7 @@ function App() {
     },
     [shop, token],
   );
+  useEffect(()=>{let live=true;setNotificationCount(null);const load=()=>api('/database/notifications').then(d=>{if(live)setNotificationCount(d.pending_count);}).catch(()=>{if(live)setNotificationCount(null);});load();const timer=setInterval(load,15000);return()=>{live=false;clearInterval(timer);};},[api]);
   function navigate(next: string, runId?: string) {
     if (next === "chat") {
       location.assign("/analytics.html?view=hub");
@@ -185,7 +195,7 @@ function App() {
     }
     setView(next);
     if (dataViews.includes(next)) setMode("data");
-    else if (next === "chat" || next === "operations") setMode("assistant");
+    else if (["chat","operations","database","notifications","video-library"].includes(next)) setMode("assistant");
     setMobileNav(false);
     setOpenedRun(runId);
     const u = new URL(location.href);
@@ -288,7 +298,7 @@ function App() {
     ),
   ).length;
   const activeRuns = runs.filter((r) =>
-    ["queued", "running"].includes(r.status),
+    ["queued", "running", "reviewing", "waiting_result"].includes(r.status),
   );
   function chooseRole(next: string) {
     setRole(next);
@@ -301,6 +311,8 @@ function App() {
       ? [
           { id: "chat", title: "运营对话", icon: "chat" as const },
           { id: "operations", title: "任务中心", icon: "tasks" as const },
+          { id: "database", title: "数据库", icon: "database" as const },
+          { id: "video-library", title: "视频素材数据库", icon: "video" as const },
         ]
       : [
           { id: "overview", title: "经营总览", icon: "grid" as const },
@@ -331,9 +343,9 @@ function App() {
           </span>
           <div>
             <strong>
-              SHOP OS<span className="brand-period">.</span>
+              A-Brain<span className="brand-period">.</span>
             </strong>
-            <small>COMMERCE WORKSPACE</small>
+            <small>AGENT HUB</small>
           </div>
         </a>
         <div className="workspace-switch" role="group" aria-label="切换工作区">
@@ -358,7 +370,7 @@ function App() {
         <nav className="main-nav" aria-label="主导航">
           {mainNav.map((n) => (
             <button
-              className={"nav-item " + (view === n.id ? "active" : "")}
+              className={"nav-item " + (n.id === "video-library" ? "video-subnav " : "") + (view === n.id ? "active" : "")}
               aria-current={view === n.id ? "page" : undefined}
               key={n.id}
               onClick={() => {
@@ -445,12 +457,16 @@ function App() {
               {mode === "assistant" ? "AI 工作台" : "数据工作台"}
             </span>
             <Icon name="chevron" size={12} />
+            {view === "video-library" && <><button className="vl-parent" onClick={()=>navigate("database")}>数据库</button><Icon name="chevron" size={12}/></>}
             <strong>{pageNames[view]}</strong>
             {view === "chat" && role !== "all" && (
               <span className="small-pill">{roleNames[role]}</span>
             )}
           </div>
           <div className="topbar-right">
+            <button className="icon-button notification-link" aria-label={notificationCount===null?'通知中心':'通知中心，'+notificationCount+'个待处理事件'} onClick={()=>navigate('notifications')}>
+              <Icon name="bell" size={18}/>{notificationCount!==null&&notificationCount>0&&<em>{notificationCount}</em>}
+            </button>
             <span className="model-indicator">
               <i className={health.model_mode === "bailian" ? "online" : ""} />
               {health.model_mode === "bailian"
@@ -815,6 +831,8 @@ function App() {
               </aside>
             </div>
           )}
+          {view === "video-library" && <VideoLibrary api={api}/>}
+          {(view === 'database' ||view === 'notifications') && <DatabasePanel api={api} view={view} onNavigate={navigate}/>}
           {view === "operations" && (
             <OperationsPanel api={api} initialRunId={openedRun} />
           )}
@@ -1033,7 +1051,7 @@ function App() {
         </main>
         <footer className="app-footer">
           <span>
-            SHOP OS <span className="muted">/</span> 内部运营工作区
+            A-Brain <span className="muted">/</span> 内部运营工作区
           </span>
           <span>
             {mode === "assistant"
@@ -1145,6 +1163,7 @@ function Connections({ api, onAds }: { api: Api; onAds: () => void }) {
           />
         </div>
       ))}
+      <a className="text-button" href="/shop-authorization.html">管理 Shop 店铺授权</a>
       <button className="text-button" onClick={onAds}>
         管理广告授权与历史报告
         <Icon name="arrow" size={14} />

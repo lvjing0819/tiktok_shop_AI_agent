@@ -26,9 +26,20 @@ def router(scope):
     def window(start_date: str, end_date: str, site: str = 'ALL', shop_id: str = 'ALL'):
         try:return s.Window(start_date=start_date, end_date=end_date, site=site, shop_id=shop_id)
         except ValueError:raise HTTPException(422, '日期或筛选无效，请选择1至31天且不晚于今天')
+    @r.get('/api/analytics/data-source-runtime')
+    def source_runtime(workspace=Depends(scope)):
+        from app import data_source_migration as migration,affiliate_orders,order_financial_summary
+        return {'workspace':workspace,'component':'analytics_api','affiliate_policy':affiliate_orders.POLICY,
+            'summary_policy':order_financial_summary.POLICY,'migrations':migration.on_api(workspace)}
+    @r.get('/api/analytics/data-sources')
+    def source_status(workspace=Depends(scope)):
+        return {'migrations':store.list_records('dashboard_source_migration',workspace)}
     @r.get('/api/analytics/dashboard')
     def dashboard(filters=Depends(window), workspace=Depends(scope)):
-        try:return a.report(workspace, filters)
+        try:
+            from app.data_source_migration import on_api
+            on_api(workspace)
+            return a.report(workspace, filters)
         except shop_api.ShopError as e:raise HTTPException(409, str(e))
     @r.post('/api/analytics/ensure')
     def ensure(body: s.Window, workspace=Depends(scope)):

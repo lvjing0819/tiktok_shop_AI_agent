@@ -25,6 +25,8 @@ async def query(shop, question, conversation_context=None):
         raise social.SocialError(
             "自然语言 Social 查询需要配置百炼；直接工具调用不需要模型"
         )
+    from app import completion_review as cr
+    review_brief=cr.current_brief.get() or cr.brief(question,'自然内容数据查询与分析')
     async with social.session(shop) as mcp:
         available = await social.tools(mcp)
         allowed = [t for t in available if social.permitted(t)]
@@ -154,6 +156,7 @@ async def query(shop, question, conversation_context=None):
                     else "请核对权限和参数后重试。"
                 )
             )
+        report=await cr.review_report(shop,report,review_brief,'social')
         report.update(retention_revision=1,pinned=False)
         store.save(report, "social_report", shop)
         return report

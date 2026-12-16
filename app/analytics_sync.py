@@ -32,6 +32,9 @@ def register(workspace, shops):
 def tick():
     """Enqueue bounded low-priority reads; active polls never overlap themselves."""
     from app import analytics_sources as sources
+    from app import order_financial_summary
+    order_financial_summary.tick()
+    bootstrap()
     interval, lookback = settings()
     if not interval:
         return
@@ -40,6 +43,8 @@ def tick():
             select(store.records.c.payload, store.records.c.shop).where(store.records.c.kind == 'analytics_poll'))]
     migrated = set()
     for config, workspace in configs:
+        if config.get('enabled') is False or order_financial_summary.active(workspace, config['shop_id']):
+            continue
         selected = sources.shops(workspace)
         if workspace not in migrated:
             cache.migrate_legacy(workspace, selected, sources.Window); migrated.add(workspace)
@@ -67,3 +72,47 @@ def tick():
         with store.db(write=True) as conn:
             current = store.get(config['id'], 'analytics_poll', workspace, conn)
             current['job_id'] = job['id']; store.put(conn, 'analytics_poll', current, workspace)
+
+
+def bootstrap():
+    """Durable post-confirm handoff; retries reuse the existing job fingerprint."""
+    from app import analytics_sources as sources
+    # Reconcile grants confirmed before this handoff was installed, once per grant.
+    with store.db(write=True) as conn:
+        grants = conn.execute(select(store.records.c.payload, store.records.c.shop).where(
+            store.records.c.kind == 'shop_grant')).all()
+        for payload, workspace in grants:
+            grant = json.loads(payload)
+            if grant.get('confirmed_at') and not store.get(grant['id'], 'shop_sync_start', workspace, conn):
+                store.put(conn, 'shop_sync_start', {'id':grant['id'], 'connection_id':grant['id'],
+                    'status':'pending', 'created_at':time.time(), 'next_at':0}, workspace)
+    with store.db() as conn:
+        pending = [(json.loads(payload), workspace) for payload, workspace in conn.execute(
+            select(store.records.c.payload, store.records.c.shop).where(store.records.c.kind == 'shop_sync_start'))]
+    for event, workspace in pending:
+        if event.get('status') not in ('pending','retry') or event.get('next_at',0)>time.time():continue
+        grant=store.get(event['connection_id'],'shop_grant',workspace)
+        if not grant or not grant.get('confirmed_at'):
+            event['status']='cancelled'
+        else:
+            try:
+                from app import shop_connections
+                item, raw = shop_connections.cached(workspace,event['connection_id'])
+                if not item or item.get('status')!='connected':
+                    event['status']='cancelled'
+                else:
+                    ids={r['id'] for r in raw}
+                    selected=[s for s in sources.shops(workspace) if s['id'] in ids]
+                    register(workspace,selected)
+                    jobs=[]
+                    for shop in selected:
+                        if not shop['timezone']:raise ValueError('店铺时区未知')
+                        today=datetime.now(ZoneInfo(shop['timezone'])).date()
+                        window=sources.Window(start_date=today-timedelta(days=settings()[1]-1),end_date=today,shop_id=shop['id'])
+                        jobs.append(sources.enqueue(workspace,window,source_names=cache.LOCAL_SOURCES,
+                            only_missing=True,include_previous=False,include_year_ago=False,priority='background')['id'])
+                    event.update(status='queued',job_ids=jobs,queued_at=time.time(),error=None)
+            except Exception:
+                event.update(status='retry',next_at=time.time()+300,
+                    error='授权已保存，订单财务同步排队失败，将稍后重试；请检查连接和店铺时区。')
+        store.save(event,'shop_sync_start',workspace)

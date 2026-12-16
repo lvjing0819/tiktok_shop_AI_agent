@@ -9,6 +9,7 @@ const markup = (await readFile(new URL('../analytics.html',import.meta.url),'utf
 const source = (await readFile(new URL('../src/analytics.js',import.meta.url),'utf8')).replace(/^import .*;\n/gm,'');
 const definitions=JSON.parse(await readFile(new URL('../../app/metric_definitions.json',import.meta.url),'utf8'));
 const metricSource=(await readFile(new URL('../src/metricDisplay.js',import.meta.url),'utf8')).replace(/^import .*;\n/gm,'').replace(/^export /gm,'');
+const tooltipSource=(await readFile(new URL('../src/metricTooltip.js',import.meta.url),'utf8')).replace(/^import .*;\n/gm,'');
 const shop = {id:'1',name:'Test Shop',region:'MY',currency:'MYR',timezone:'Asia/Kuala_Lumpur'};
 const sources = ['orders','finance','affiliate','performance','videos'];
 function report(filters) {
@@ -36,7 +37,7 @@ async function app(t, reply = value => value) {
   data = reply(data, url);
   return {ok:true,status:200,json:async()=>data};
  };
- w.metricCatalog=definitions;w.eval(metricSource);
+ w.metricCatalog=definitions;w.eval(metricSource);w.eval(tooltipSource);
  w.eval(source);
  const wait=async(predicate)=>{for(let i=0;i<40;i++){if(predicate())return;await new Promise(resolve=>setImmediate(resolve));}assert.ok(predicate(),'UI did not settle: '+w.document.getElementById('dataStatus').textContent);};
  await wait(()=>logs.some(r=>r.url.pathname.includes('/refresh/')));
@@ -78,7 +79,7 @@ test('the 30-day preset navigates to its start month without applying until conf
 
 test('page checkpoints render local orders even when source completion count is unchanged',async t=>{
  let phase=0;
- const {$,timers,wait}=await app(t,(data,url)=>{
+ const {w,$,timers,wait}=await app(t,(data,url)=>{
   if(url.pathname.includes('/refresh/')) return {...data,data_version:phase,active_source:{source:'orders',shop:'Test Shop',period:'current',rows_read:2,rows_total:100}};
   if(phase && url.pathname.endsWith('/dashboard')) {
    data.shops[0].current.orders={total:2,delivered:1,cancelled:0,in_transit:1,statuses:[],regions:[],cancellation_reasons:[],hours:Array(24).fill(0),skus:[]};
@@ -106,26 +107,31 @@ test('cached order cards remain visible while platform-only analysis waits in qu
 });
 
 
-test('metric values show server comparisons and preserve an open definition after refresh',async t=>{
+test('metric values show server comparisons and compact hover help after refresh',async t=>{
  let version=1;
- const {$,timers,wait}=await app(t,(data,url)=>{
+ const {w,$,timers,wait}=await app(t,(data,url)=>{
   if(url.pathname.includes('/refresh/'))return {...data,data_version:version};
   if(url.pathname.endsWith('/dashboard')){
    data.year_ago_window={start_date:'2025-11-15',end_date:'2025-11-21'};
    data.shops[0].current.orders={total:120,delivered:60,cancelled:10,in_transit:50,statuses:[],regions:[],cancellation_reasons:[],hours:Array(24).fill(0),skus:[]};
    data.shops[0].current.coverage.orders.status='complete';
    const entry=(key,value,prior,yoy,unit='%')=>({key,definition:key,label:key,value:String(value),previous:{status:'ok',change:prior,unit},year_ago:{status:'ok',change:yoy,unit}});
-   data.shops[0].comparisons={'orders.total':entry('orders.total',120,20,-10),'orders.delivered_rate':entry('orders.delivered_rate',50,10,-2,'百分点')};
+   data.shops[0].comparisons={'orders.total':entry('orders.total',120,20,-10),'orders.status_DELIVERED_rate':entry('orders.status_DELIVERED_rate',50,10,-2,'百分点')};
   }
   return data;
  });
  await wait(()=>$('kpiTotalOrders').textContent==='120');
  const area=()=>$.call(null,'kpiTotalOrders').parentElement.querySelector('[data-metric-for="kpiTotalOrders"]');
  assert.match(area().textContent,/环比 \+20\.0%/);assert.match(area().textContent,/同比 -10\.0%/);
- const help=area().querySelector('details');help.open=true;
- assert.match(help.textContent,/2025-11-15/);
+ const help=area().querySelector('[data-metric-help]');
+ assert.ok(help);assert.equal(area().querySelector('details'),null);
+ help.dispatchEvent(new w.Event('pointerover',{bubbles:true}));
+ assert.ok(w.document.querySelector('[role=tooltip]'));
+ assert.ok(w.document.querySelector('[role=tooltip]').textContent.length<200);
  version=2;await timers.values().next().value();
- assert.equal(area().querySelector('details').open,true,'background refresh must not close a definition being read');
+ const refreshedHelp=area().querySelector('[data-metric-help]');
+ refreshedHelp.dispatchEvent(new w.Event('pointerover',{bubbles:true}));
+ assert.equal(w.document.querySelector('[role=tooltip]').textContent,refreshedHelp.dataset.metricHelp);
  const rate=$('kpiDeliveredRate').parentElement.querySelector('[data-metric-for="kpiDeliveredRate"]');
  assert.match(rate.textContent,/\+10\.0百分点/);
 });
@@ -133,7 +139,7 @@ test('metric values show server comparisons and preserve an open definition afte
 
 test('failure alert survives progress messages, escapes content and clears on recovery',async t=>{
  let recovered=false;
- const {$,timers,wait}=await app(t,(data,url)=>{
+ const {w,$,timers,wait}=await app(t,(data,url)=>{
   if(url.pathname.includes('/refresh/'))return {...data,data_version:recovered?2:1};
   if(url.pathname.endsWith('/dashboard'))data.sync_alerts=recovered?[]:[{id:'alert',shop_id:shop.id,consecutive_failures:10,message:'订单已连续10次同步失败 <img src=x onerror=alert(1)>',last_success_at:null}];
   return data;
@@ -145,4 +151,41 @@ test('failure alert survives progress messages, escapes content and clears on re
  assert.match($('syncAlerts').textContent,/启用告警后尚无完整成功记录/);
  recovered=true;await timers.values().next().value();
  await wait(()=>$('syncAlerts').children.length===0);
+});
+
+test('exclusive order cards split delivered from completed, account for all states, and hide empty exceptions',async t=>{
+ const counts={UNPAID:1,ON_HOLD:2,AWAITING_SHIPMENT:3,AWAITING_COLLECTION:4,IN_TRANSIT:5,DELIVERED:6,COMPLETED:7,CANCELLED:8,PARTIALLY_SHIPPING:0,OTHER:0};
+ const {$,w,wait}=await app(t,(data,url)=>{
+  if(url.pathname.endsWith('/dashboard')){Object.assign(data.shops[0].current,{orders:{total:36,status_counts:counts,statuses:[],regions:[],cancellation_reasons:[],hours:[],skus:[]}});data.shops[0].current.coverage.orders.status='complete';}
+  return data;
+ });
+ await wait(()=>$('kpiDeliveredOrders').textContent==='6');
+ assert.equal($('kpiStatusCOMPLETED').textContent,'7');assert.equal($('kpiDeliveredRate').textContent,'16.7%');
+ assert.match($('orderStatusBalance').textContent,/状态合计 36 单 ＝ 总订单 36 单/);
+ assert.equal(w.document.querySelector('[data-order-status="PARTIALLY_SHIPPING"]').classList.contains('hidden'),true);
+ assert.equal(w.document.querySelector('[data-order-status="OTHER"]').classList.contains('hidden'),true);
+ assert.equal(w.document.querySelectorAll('[data-order-status]:not(.hidden)').length,8);
+});
+
+test('legacy grouped statuses still cover the full total, with partial and unknown orders visible when present',async t=>{
+ const {$,w,wait}=await app(t,(data,url)=>{
+  if(url.pathname.endsWith('/dashboard')){data.shops[0].current.orders={total:5,statuses:[{label:'已签收',value:1},{label:'已完成',value:1},{label:'部分发货',value:1},{label:'NEW_STATUS',value:1},{label:'未知',value:1}],regions:[],cancellation_reasons:[],hours:[],skus:[]};data.shops[0].current.coverage.orders.status='complete';}
+  return data;
+ });
+ await wait(()=>$('kpiStatusOTHER').textContent==='2');
+ assert.equal($('kpiDeliveredOrders').textContent,'1');assert.equal($('kpiStatusCOMPLETED').textContent,'1');
+ assert.match($('orderStatusBalance').textContent,/状态合计 5 单 ＝ 总订单 5 单/);
+ assert.equal(w.document.querySelector('[data-order-status="PARTIALLY_SHIPPING"]').classList.contains('hidden'),false);
+ assert.equal(w.document.querySelector('[data-order-status="OTHER"]').classList.contains('hidden'),false);
+});
+
+test('source details identify the affiliate physical table and daily capture cutoff',async t=>{
+ const {$}=await app(t,(data,url)=>{
+  if(url.pathname.endsWith('/dashboard'))data.shops[0].current.coverage.affiliate={status:'complete',storage:'platform_affiliate_orders_v1',retrieved_at:1000,evidence:[{policy:'affiliate'}],stale:false,observed_until:999,update_schedule:'每天北京时间06:00全历史回查'};
+  return data;
+ });
+ assert.match($('coverageContent').textContent,/数据来源：联盟达人订单表/);
+ assert.match($('coverageContent').textContent,/每天北京时间06:00全历史回查/);
+ assert.match($('coverageContent').textContent,/数据截至/);
+ assert.doesNotMatch($('coverageContent').textContent,/来源请求/);
 });

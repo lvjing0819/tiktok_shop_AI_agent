@@ -1,3 +1,4 @@
+import "./databaseNavigation.js";
 import Chart from "chart.js/auto";
 import "./abrain.css";
 import { initializeHub } from "./hub.js";
@@ -223,20 +224,42 @@ function coverage() {
   for (const r of report?.shops || [])
     for (const period of ["current", "previous", "year_ago"])
       for (const [s, c] of Object.entries(r[period]?.coverage || {})) {
-        cards += `<div class="coverage-item"><strong>${esc(r.shop.name)} · ${period === "current" ? "本期" : period === "previous" ? "对比期" : "去年同期"}</strong><br>${names[s]}：${statuses[c.status]}${c.stale ? " · 可刷新" : ""}<br>${c.retrieved_at ? new Date(c.retrieved_at * 1000).toLocaleString("zh-CN") : "未获取"}<br>来源请求 ${c.evidence.length} 次${c.last_attempt?.status === "failed" ? `<br><strong>最近刷新失败${c.last_attempt.platform_code ? "（平台码 " + c.last_attempt.platform_code + "）" : ""}，当前保留上次成功快照</strong>` : ""}</div>`;
+        const sourceLabels = {platform_affiliate_orders_v1:"联盟达人订单表",platform_order_financial_summaries_v1:"订单财务汇总表",local_database:"原经营缓存"};
+        const sourceInfo = c.storage ? `<br>数据来源：${esc(sourceLabels[c.storage] || c.storage)}` : "";
+        const scheduleInfo = c.update_schedule ? `<br>${esc(c.update_schedule)}` : "";
+        const observedInfo = c.observed_until ? `<br>数据截至：${esc(new Date(c.observed_until * 1000).toLocaleString("zh-CN"))}` : "";
+        cards += `<div class="coverage-item"><strong>${esc(r.shop.name)} · ${period === "current" ? "本期" : period === "previous" ? "对比期" : "去年同期"}</strong><br>${names[s]}：${statuses[c.status]}${c.stale ? " · 可刷新" : ""}<br>${c.retrieved_at ? new Date(c.retrieved_at * 1000).toLocaleString("zh-CN") : "未获取"}${sourceInfo}${scheduleInfo}${observedInfo}${c.data_warning ? `<br><strong>${esc(c.data_warning)}</strong>` : ""}<br>来源证据 ${c.evidence.length} 项${c.last_attempt?.status === "failed" ? `<br><strong>最近刷新失败${c.last_attempt.platform_code ? "（平台码 " + c.last_attempt.platform_code + "）" : ""}，当前保留上次成功快照</strong>` : ""}</div>`;
       }
   $("coverageContent").innerHTML =
-    '<p class="source-note">订单按店铺当地创建日期；结算按UTC账单生成日期；渠道按平台支付期。未知不补0，金额保留原币。</p><div class="coverage-grid">' +
+    '<p class="source-note">全页按店铺当地订单创建日期；结算归属这些订单，尚无流水不计为零结算。未知不补0，金额保留原币。</p><div class="coverage-grid">' +
     cards +
     "</div>";
 }
 function metricInline(key, definition) {
   return metricCellHtml(current()?.comparisons?.[key], definition, {...report,instance:key});
 }
+function renderOrderStatuses(orders,coverage){
+  const aliases={'未支付':'UNPAID','暂挂':'ON_HOLD','待发货':'AWAITING_SHIPMENT','部分发货':'PARTIALLY_SHIPPING','待揽收':'AWAITING_COLLECTION','运输中':'IN_TRANSIT','已签收':'DELIVERED','已完成':'COMPLETED','已取消':'CANCELLED'};
+  const keys=[...document.querySelectorAll('[data-order-status]')].map(c=>c.dataset.orderStatus);
+  let counts=orders?.status_counts;
+  if(!counts&&Array.isArray(orders?.statuses)){
+    counts=Object.fromEntries(keys.map(k=>[k,0]));
+    for(const row of orders.statuses){const raw=aliases[row.label]||row.label,key=keys.includes(raw)?raw:'OTHER';counts[key]+=Number(row.value);}
+  }
+  let sum=0;
+  for(const card of document.querySelectorAll('[data-order-status]')){
+    const key=card.dataset.orderStatus,value=counts?.[key],known=Number.isFinite(value);
+    if(known)sum+=value;
+    card.classList.toggle('hidden',['PARTIALLY_SHIPPING','OTHER'].includes(key)&&(!known||value===0));
+    const nodes=card.querySelectorAll('[id]');nodes[0].textContent=known?String(value):'—';nodes[1].textContent=known&&orders?.total?((value/orders.total)*100).toFixed(1)+'%':'—';
+  }
+  const host=$('orderStatusBalance');
+  host.textContent=!orders?'等待订单数据，暂不能核对状态合计。':!counts?'状态明细未返回，暂不能核对合计。':sum!==orders.total?`状态合计 ${sum} 单，与总订单 ${orders.total} 单不一致，请核查数据。`:`${coverage?.status==='complete'?'':'已读取订单：'}状态合计 ${sum} 单 ＝ 总订单 ${orders.total} 单。按创建周期筛选，取最近同步状态；佣金不参与数量合计。`;
+}
 function metricAnnotations() {
   const definitions = {
-    kpiTotalOrders:["orders.total"],kpiDeliveredOrders:["orders.delivered"],kpiDeliveredRate:["orders.delivered_rate"],kpiInTransit:["orders.in_transit"],
-    kpiUnsignedOrders:["orders.cancelled"],kpiUnsignedRate:["orders.cancelled_rate"],kpiGmvAov:["performance.gmv","performance.avg_order_value"],
+    kpiTotalOrders:["orders.total"],
+    kpiGmvAov:["performance.gmv","performance.avg_order_value"],
     kpiCreatorCommTotal:["affiliate.actual_total"],kpiCreatorCommSplit:["affiliate.actual_std","affiliate.actual_ads"],
     netSettlementVal:["finance.net_settlement"],revAndFeeVal:["finance.revenue","finance.fees"],revAndFeeCompare:["finance.statement_transaction_difference"],
     abnormalSettleVal:["finance.paid_statement_amount"],settledBadge:["finance.statement_count","finance.order_count"],unpaidPlusNegTotal:["finance.adjustment_count"],
@@ -246,6 +269,10 @@ function metricAnnotations() {
     definitions[prefix+"PayoutCount"]=[`finance.${kind}.orders`];definitions[prefix+"PayoutAmt"]=[`finance.${kind}.amount`];definitions[prefix+"PayoutPct"]=[`finance.${kind}.share`];
   }
   if(state.expense){for(const [id,field] of [["inspHasCount","has_orders"],["inspNoCount","no_orders"],["inspShareRatio","share_pct"]])definitions[id]=[`expense|${state.expense}|${field}`];}
+  for(const card of document.querySelectorAll('[data-order-status]')){
+    const status=card.dataset.orderStatus,ids=[...card.querySelectorAll('[id]')].map(n=>n.id);
+    definitions[ids[0]]=['orders.status_'+status];definitions[ids[1]]=['orders.status_'+status+'_rate'];
+  }
   for(const [id,keys] of Object.entries(definitions))annotateMetric($(id),keys,report,current()?.comparisons);
   let guide=$("analyticsMetricGuide");if(!guide){guide=document.createElement("div");guide.id="analyticsMetricGuide";$("dataStatus").insertAdjacentElement("beforebegin",guide);guide.innerHTML=pageGuideHtml("analytics");}
   let ranges=$("metricPeriodRanges");if(!ranges){ranges=document.createElement("div");ranges.id="metricPeriodRanges";ranges.className="metric-range-strip";guide.append(ranges);}
@@ -315,20 +342,10 @@ function render() {
   text("kpiTotalOrders", o && p.coverage.orders.status !== "complete" ? `已读取 ${num(o.total)}` : num(o?.total));
   $("kpiTotalOrders").classList.add("metric-button");
   $("kpiTotalOrders").onclick = () => openDetails("orders");
-  text("kpiDeliveredOrders", num(o?.delivered));
-  text(
-    "kpiDeliveredRate",
-    o?.total ? `${((o.delivered / o.total) * 100).toFixed(1)}%` : "—",
-  );
-  text("kpiInTransit", `在途/待发 ${num(o?.in_transit)} 单`);
-  text("kpiUnsignedOrders", num(o?.cancelled));
-  text(
-    "kpiUnsignedRate",
-    o?.total ? `${((o.cancelled / o.total) * 100).toFixed(1)}%` : "—",
-  );
+  renderOrderStatuses(o, p.coverage.orders);
   text(
     "kpiGmvAov",
-    `平台GMV ${money(p.performance?.gmv, c)} · AOV ${money(p.performance?.avg_order_value, c)}`,
+    `全页按订单创建期 · 支付期平台GMV/AOV不混入`,
   );
   const comm =
     a?.actual_std != null || a?.actual_ads != null
@@ -348,15 +365,15 @@ function render() {
     text(prefix + "PayoutAmt", money(f?.[k]?.amount, c));
     text(
       prefix + "PayoutPct",
-      f?.order_count
+      p.coverage.finance.status !== 'complete' ? '同步未完成，暂不计算占比' : f?.order_count
         ? `占本期结算订单 ${((f[k].orders / f.order_count) * 100).toFixed(1)}%`
         : "无可用结算订单",
     );
   }
-  text("normalPayoutRateBadge", `结算：${statuses[p.coverage.finance.status]}`);
+  text("normalPayoutRateBadge", `结算：${p.coverage.finance.status === "complete" ? "订单流水已查询" : statuses[p.coverage.finance.status]}`);
   text(
     "settledBadge",
-    `${num(f?.statement_count)} 份账单 · ${num(f?.order_count)} 个订单`,
+    p.coverage.finance.status !== "complete" ? `已查 ${num(f?.cohort_order_count)} / ${num(o?.total)} 单 · 已取结算 ${num(f?.order_count)} 单` : `${num(f?.statement_count)} 份关联账单 · ${num(f?.order_count)} 单有结算流水`,
   );
   text("netSettlementVal", money(f?.net_settlement, c));
   text(
@@ -371,7 +388,7 @@ function render() {
       : `账单减流水差额 ${money(f.statement_transaction_difference, c)} · ${Number(f.statement_transaction_difference) === 0 ? "已对平" : "待核对"}`,
   );
   text("abnormalSettleVal", money(f?.paid_statement_amount, c));
-  text("unpaidPlusNegTotal", `调整流水 ${num(f?.adjustments?.length)} 笔`);
+  text("unpaidPlusNegTotal", `无订单归属的调整不纳入本页`);
   $("payoutReasonList").innerHTML =
     (f?.statement_statuses || [])
       .map(
@@ -379,7 +396,7 @@ function render() {
           `<div class="reason-row"><strong>${esc(v.label)}</strong><span class="mono"> ${v.value} 份账单</span></div>`,
       )
       .join("") +
-    `<p class="source-note">${esc(f?.note || "尚未同步结算流水。")}</p><button class="ai-chip-btn" id="settlementDetails">查看结算流水明细</button>`;
+    `<p class="source-note">${f?.cohort_order_count != null ? `本期共 ${num(o?.total)} 单，已查询 ${num(f.cohort_order_count)} 单，尚待查询 ${o?.total != null ? num(Math.max(0,o.total-f.cohort_order_count)) : "—"} 单；已查订单中 ${num(f.unsettled_order_count)} 单暂无结算流水。${p.coverage.finance.status !== "complete" ? "以下数量和金额仅为已获取部分，不是整月结果。" : ""}` : ""}${esc(f?.note || "尚未同步结算流水。")}</p><button class="ai-chip-btn" id="settlementDetails">查看结算流水明细</button>`;
   $("settlementDetails").onclick = () => openDetails("settlement");
   const expenses = f?.expenses || [];
   text(
@@ -626,7 +643,7 @@ function insights() {
     [
       "结算信号",
       f
-        ? `UTC账单窗口净结算 ${money(f.net_settlement, r.shop.currency)}；本期负净结算订单 ${f.negative.orders} 单。净结算不等于利润。`
+        ? `所选创建期订单净结算 ${money(f.net_settlement, r.shop.currency)}；本期负净结算订单 ${f.negative.orders} 单。净结算不等于利润。`
         : "结算尚未同步，不能认定为未回款。",
     ],
     [
@@ -1125,8 +1142,28 @@ $("exportCsvBtn").onclick = async () => {
     status(e.message, true);
   }
 };
+let refreshingAuthorizationShops = false;
+async function refreshAuthorizationShops() {
+  if (refreshingAuthorizationShops || document.hidden) return;
+  refreshingAuthorizationShops = true;
+  try {
+    const latest = (await json("/api/analytics/shops")).shops;
+    if (JSON.stringify(latest) !== JSON.stringify(shops)) {
+      shops = latest;
+      if (state.site !== "ALL" && !shops.some(s => s.region === state.site)) state.site = shops[0]?.region || "ALL";
+      filters();
+      await load();
+    }
+  } catch (e) { status(e.message, true); }
+  finally { refreshingAuthorizationShops = false; }
+}
 window.addEventListener("abrain:dashboard-visible", () => {
+  void refreshAuthorizationShops();
   void ensureData(generation);
+});
+window.addEventListener("focus", () => void refreshAuthorizationShops());
+window.addEventListener("storage", event => {
+  if (event.key === 'shop-authorizations-changed:' + (localStorage.getItem('shop') || 'default')) void refreshAuthorizationShops();
 });
 
 initializeHub({

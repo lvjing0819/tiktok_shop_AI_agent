@@ -31,7 +31,7 @@ def days(window):
 
 
 def zone_for(source, shop_zone):
-    return 'UTC' if source == 'finance' else shop_zone
+    return shop_zone
 
 
 def limits(window, zone):
@@ -41,7 +41,7 @@ def limits(window, zone):
 
 
 def scope(table, workspace, shop_id, source):
-    return (table.c.workspace == workspace, table.c.shop_id == shop_id, table.c.source == source)
+    return (table.c.workspace == workspace, table.c.shop_id == shop_id, table.c.source == ('finance_order_v2' if source == 'finance' else source))
 
 
 def day_rows(workspace, shop_id, source, window, zone):
@@ -72,12 +72,14 @@ def persist(conn, workspace, shop_id, source, window, shop_zone, snapshot, *, re
     Partial page checkpoints never delete previous good facts or downgrade daily
     completeness. Only a successfully completed source can reconcile removals.
     """
-    if source not in LOCAL_SOURCES:
+    from app.order_financial_summary import active as summary_active
+    if source in LOCAL_SOURCES and summary_active(workspace, shop_id, conn): return False
+    if source not in LOCAL_SOURCES or (source == 'finance' and snapshot.get('data',{}).get('date_basis') != 'order_created_date_local_v2'):
         return False
     data = snapshot['data']; stamp = snapshot['retrieved_at']
     groups = [('order', data.get('rows', []), 'create_time')] if source == 'orders' else [
-        ('statement', data.get('statements', []), 'statement_time'),
-        ('transaction', data.get('rows', []), 'statement_time')]
+        ('cohort_order', data.get('cohort_orders', []), 'create_time'),
+        ('transaction', data.get('rows', []), 'order_create_time')]
     facts = []
     for kind, rows, field in groups:
         for row in rows:
@@ -96,7 +98,7 @@ def persist(conn, workspace, shop_id, source, window, shop_zone, snapshot, *, re
         old = conn.execute(select(entities.c.retrieved_at).where(*where)).scalar_one_or_none()
         values = {'event_time': event, 'payload': json.dumps(payload, ensure_ascii=False), 'retrieved_at': stamp}
         if old is None:
-            conn.execute(entities.insert().values(workspace=workspace, shop_id=shop_id, source=source, kind=kind, entity_id=identity, **values))
+            conn.execute(entities.insert().values(workspace=workspace, shop_id=shop_id, source=('finance_order_v2' if source=='finance' else source), kind=kind, entity_id=identity, **values))
         elif old <= stamp:
             conn.execute(update(entities).where(*where).values(**values))
     if snapshot['complete'] and reconcile:
@@ -117,12 +119,12 @@ def persist(conn, workspace, shop_id, source, window, shop_zone, snapshot, *, re
         if old:
             conn.execute(update(coverage).where(*where).values(**values))
         else:
-            conn.execute(coverage.insert().values(workspace=workspace, shop_id=shop_id, source=source, zone=zone, day=day, **values))
+            conn.execute(coverage.insert().values(workspace=workspace, shop_id=shop_id, source=('finance_order_v2' if source=='finance' else source), zone=zone, day=day, **values))
     return True
 
 
 class Rows:
-    """Re-iterable SQL range, streamed in chunks; not the whole history in RAM."""
+    """Re-iterable selected date range; release its SQL read lock before aggregation."""
     def __init__(self, workspace, shop_id, source, kind, window, zone):
         lo, hi = limits(window, zone)
         self.where = (*scope(entities, workspace, shop_id, source), entities.c.kind == kind,
@@ -130,9 +132,11 @@ class Rows:
 
     def __iter__(self):
         with store.db() as conn:
-            result = conn.execution_options(yield_per=200).execute(select(entities.c.payload).where(*self.where).order_by(entities.c.event_time, entities.c.entity_id))
-            for row in result:
-                yield json.loads(row[0])
+            payloads = conn.execute(select(entities.c.payload).where(*self.where)
+                .order_by(entities.c.event_time, entities.c.entity_id)).scalars().all()
+        # Do not hold a DELETE-mode SQLite reader across caller-side aggregation
+        # or yields: it prevents unrelated capture transactions from committing.
+        for payload in payloads:yield json.loads(payload)
 
     def __len__(self):
         with store.db() as conn:
@@ -155,7 +159,10 @@ def lookup(workspace, shop_id, source, window, shop_zone):
     missing = [day for day in days(window) if day not in observed]
     data = {'rows': Rows(workspace, shop_id, source, 'order' if source == 'orders' else 'transaction', window, zone)}
     if source == 'finance':
-        data.update(statements=Rows(workspace, shop_id, source, 'statement', window, zone), date_basis='statement_generated_date_UTC')
+        cohort=list(Rows(workspace,shop_id,source,'cohort_order',window,zone))
+        data.update(statements=[], cohort_orders=cohort, cohort_order_count=len(cohort),checked_order_count=len(cohort),
+            unsettled_order_count=sum(not r.get('has_transactions') for r in cohort),
+            date_basis='order_created_date_local_v2')
     return {'shop_id': shop_id, 'source': source, 'start_date': str(window.start_date), 'end_date': str(window.end_date),
             'complete': not missing and all(r['complete'] for r in known), 'retrieved_at': min(r['retrieved_at'] for r in known),
             'storage': 'local_database', 'observed_days': len(known), 'total_days': len(days(window)), 'missing_dates': missing,
@@ -163,6 +170,10 @@ def lookup(workspace, shop_id, source, window, shop_zone):
 
 
 def store_snapshot(conn, workspace, shop, source, window, snapshot):
+    from app.affiliate_orders import active as affiliate_active
+    if source=='affiliate' and affiliate_active(workspace,shop['id'],conn):return
+    from app.order_financial_summary import active as summary_active
+    if source in LOCAL_SOURCES and summary_active(workspace, shop['id'], conn): return
     if persist(conn, workspace, shop['id'], source, window, shop['timezone'], snapshot):
         # Keep provenance, not repeated copies of the same orders and transactions.
         snapshot = {**snapshot, 'storage': 'local_database', 'data': {k: v for k, v in snapshot['data'].items() if k not in ('rows', 'statements')}}

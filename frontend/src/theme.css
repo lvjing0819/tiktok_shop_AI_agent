@@ -1,0 +1,27 @@
+/* A-Brain's shared visual tokens. Used by every application entry point. */
+:root {
+  color-scheme: dark;
+  --ab-bg: #020305;
+  --ab-surface: #080b11;
+  --ab-surface-raised: #101620;
+  --ab-hover: #141d2a;
+  --ab-text: #edf0f6;
+  --ab-muted: #a2adbf;
+  --ab-subtle: #8895a9;
+  --ab-line: #202a39;
+  --ab-line-strong: #3a4a62;
+  --ab-accent: #18dfc7;
+  --ab-accent-hover: #63eedc;
+  --ab-accent-ink: #002e28;
+  --ab-accent-soft: #062a24;
+  --ab-blue: #68b5ff;
+  --ab-blue-soft: #0d223b;
+  --ab-purple: #b49cff;
+  --ab-purple-soft: #221735;
+  --ab-amber: #f1c367;
+  --ab-amber-soft: #2d210c;
+  --ab-red: #ff9eac;
+  --ab-red-soft: #341820;
+  --ab-radius: 14px;
+}
+html, body { background: var(--ab-bg); color: var(--ab-text); }

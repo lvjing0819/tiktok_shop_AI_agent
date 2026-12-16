@@ -11,6 +11,14 @@ from app import store, analytics as a, analytics_sources as s
 SHOP={'id':'1','name':'MY Shop','region':'MY','currency':'MYR','timezone':'Asia/Kuala_Lumpur'}
 WINDOW=s.Window(start_date='2026-11-14',end_date='2026-11-20')
 
+@pytest.fixture(autouse=True)
+def isolated_database(tmp_path, monkeypatch):
+    # Low-level source tests also read migration state now. Never use project DB.
+    from cryptography.fernet import Fernet
+    monkeypatch.delenv('DATABASE_URL', raising=False)
+    monkeypatch.setenv('DATABASE_PATH', str(tmp_path / 'analytics.sqlite'))
+    monkeypatch.setenv('SHOP_TOKEN_ENCRYPTION_KEY', Fernet.generate_key().decode())
+
 @pytest.fixture
 def client(tmp_path,monkeypatch):
     monkeypatch.delenv('DATABASE_URL',raising=False);monkeypatch.delenv('APP_TOKEN',raising=False)
@@ -19,6 +27,7 @@ def client(tmp_path,monkeypatch):
     return TestClient(app)
 
 def snapshot(source,data,window=WINDOW,complete=True):
+    if source in ('finance','performance','videos'):data={**data,'date_basis':'order_created_date_local_v2','cohort_order_count':len({r.get('order_id') for r in data.get('rows',[])})}
     row={'id':s.key('default','1',source,window.start_date,window.end_date),'shop_id':'1','source':source,'start_date':str(window.start_date),'end_date':str(window.end_date),'data':data,'complete':complete,'retrieved_at':time.time(),'evidence':[]}
     store.save(row,'analytics_source')
 
@@ -99,9 +108,9 @@ def test_refresh_idempotent_and_authentication(client,monkeypatch):
 
 def test_pagination_completeness_and_stale_cursor(monkeypatch):
     async def request(workspace,shop,path,query,body=None):
-        return {'request_id':'test','data':{'videos':[{'id':'1'}],'total_count':2,'next_page_token':''}}
+        return {'request_id':'test','data':{'orders':[{'id':'1'}],'total_count':2,'next_page_token':''}}
     monkeypatch.setattr(s,'request',request)
-    r=asyncio.run(s.fetch_source('default',SHOP,'videos',WINDOW))
+    r=asyncio.run(s.fetch_source('default',SHOP,'orders',WINDOW))
     assert not r['complete'] and len(r['data']['rows'])==1
 
 
@@ -109,15 +118,15 @@ def test_pagination_completeness_and_stale_cursor(monkeypatch):
 def test_terminal_page_without_list_requires_confirmed_total(monkeypatch, terminal_total, valid):
     async def request(workspace,shop,path,query,body=None):
         if not query.get('page_token'):
-            return {'data': {'videos': [{'id': 'a'}, {'id': 'b'}], 'total_count': 2, 'next_page_token': 'last'}}
+            return {'data': {'orders': [{'id': 'a'}, {'id': 'b'}], 'total_count': 2, 'next_page_token': 'last'}}
         return {'data': {'total_count': terminal_total, 'next_page_token': ''}}
     monkeypatch.setattr(s,'request',request)
     if valid:
-        result=asyncio.run(s.fetch_source('default',SHOP,'videos',WINDOW))
+        result=asyncio.run(s.fetch_source('default',SHOP,'orders',WINDOW))
         assert result['complete'] and len(result['data']['rows'])==2
     else:
         with pytest.raises(s.api.ShopError):
-            asyncio.run(s.fetch_source('default',SHOP,'videos',WINDOW))
+            asyncio.run(s.fetch_source('default',SHOP,'orders',WINDOW))
 
 
 def test_ai_summary_excludes_order_ids_and_buyer_data(client,monkeypatch):
@@ -195,7 +204,7 @@ def test_ensure_worker_fetches_only_missing_period_sources(client, monkeypatch):
     async def fetch(workspace, shop, source, window, heartbeat, **kwargs):
         calls.append((source, window.start_date))
         return {'id': s.key(workspace, shop['id'], source, window.start_date, window.end_date),
-                'shop_id': shop['id'], 'source': source, 'data': {}, 'complete': True,
+                'shop_id': shop['id'], 'source': source, 'data': {'date_basis':'order_created_date_local_v2','cohort_orders':[],'rows':[]}, 'complete': True,
                 'retrieved_at': time.time(), 'evidence': []}
     monkeypatch.setattr(s, 'fetch_source', fetch)
     job = s.ensure('default', WINDOW)['job']
@@ -237,9 +246,44 @@ def test_read_retry_is_bounded_and_refreshes_tokens_only_when_expired(client, mo
     monkeypatch.setattr(s.asyncio, 'sleep', no_sleep)
     if failure in ('denied', 'oversize', 'persistent'):
         with pytest.raises(s.api.ShopError):
-            asyncio.run(s.request('default', '1', '/order/202309/orders/search', {}, {}))
+            asyncio.run(s._request_selected('default', '1', '/order/202309/orders/search', {}, {}))
         assert len(calls) == (3 if failure == 'persistent' else 1)
     else:
-        assert asyncio.run(s.request('default', '1', '/order/202309/orders/search', {}, {})) == {'data': {}}
+        assert asyncio.run(s._request_selected('default', '1', '/order/202309/orders/search', {}, {})) == {'data': {}}
         assert len(calls) == 2
     assert forces == ([False, True] if failure == 'expired' else [False] * len(calls))
+
+
+@pytest.mark.parametrize('fees,expected', [(['-9.82','1.10'],'-8.72'), (['0'],'0'), (['-2',None],None)])
+def test_sku_fee_totals_use_sku_field_and_preserve_refunds_and_unknowns(fees,expected):
+    rows=[{'id':str(i),'order_id':'o','type':'ORDER','currency':'MYR',
+           'revenue_amount':'22' if i==0 else '0','settlement_amount':'1',
+           'fee_tax_amount':fee,'fee_and_tax_amount':'999'} for i,fee in enumerate(fees)]
+    # Another currency must never contribute to this shop-currency total.
+    rows.append({'id':'other','order_id':'x','type':'ORDER','currency':'USD','fee_tax_amount':'100'})
+    result=a.aggregate_finance({'rows':rows,'statements':[],
+        'date_basis':'order_created_date_local_v2','cohort_order_count':1},'MYR')
+    assert result['fees']==expected
+
+
+def test_order_status_cards_partition_every_order_without_mixing_finance_or_items():
+    statuses=list(a.STATUS_NAMES)+['NEW_PLATFORM_STATE',None,'']
+    rows=[{'id':str(i),'status':status,'line_items':[{'sku_id':'s1'},{'sku_id':'s2'}]} for i,status in enumerate(statuses)]
+    result=a.aggregate_orders(rows,SHOP)
+    assert result['total']==len(rows)==sum(result['status_counts'].values())
+    assert all(result['status_counts'][s]==1 for s in a.STATUS_NAMES)
+    assert result['status_counts']['OTHER']==3
+    assert result['status_counts']['DELIVERED']==result['status_counts']['COMPLETED']==1
+    assert result['delivered']==2  # Compatibility for existing reports outside these cards.
+    empty=a.aggregate_orders([],SHOP)
+    assert empty['total']==sum(empty['status_counts'].values())==0
+
+
+def test_split_status_comparisons_use_each_exact_status_as_numerator():
+    from app import metrics
+    result=a.aggregate_orders([{'id':'1','status':'DELIVERED'},{'id':'2','status':'COMPLETED'},{'id':'3','status':'IN_TRANSIT'}],SHOP)
+    mapped=metrics.value_map({'coverage':{'orders':{'status':'complete'}},'orders':result})
+    assert mapped['orders.status_DELIVERED']['value']=='1'
+    assert mapped['orders.status_COMPLETED']['value']=='1'
+    assert abs(float(mapped['orders.status_DELIVERED_rate']['value'])-100/3)<1e-9
+    assert mapped['orders.status_IN_TRANSIT']['value']=='1'

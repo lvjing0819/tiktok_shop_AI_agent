@@ -5,6 +5,7 @@ import time
 from contextlib import contextmanager
 from functools import lru_cache
 from uuid import uuid4
+from sqlalchemy.exc import OperationalError
 from sqlalchemy import create_engine, MetaData, Table, Column, String, Text, Float, select, update, delete, or_, and_
 
 metadata = MetaData()
@@ -26,8 +27,14 @@ def database_url():
 
 @lru_cache(maxsize=8)
 def engine_for(url):
-    engine = create_engine(url, connect_args={'check_same_thread': False, 'timeout': 30} if url.startswith('sqlite') else {}, pool_pre_ping=True)
+    # Register the new materialized read model before additive create_all.
+    from app import order_financial_summary, affiliate_orders
+    wait=max(.02,min(10.,float(os.getenv('DATABASE_BUSY_TIMEOUT_SECONDS','3'))))
+    engine = create_engine(url, connect_args={'check_same_thread': False, 'timeout': wait} if url.startswith('sqlite') else {}, pool_pre_ping=True)
     metadata.create_all(engine)
+    if 'platform_order_sku_financial_summaries_v1' in metadata.tables:
+        from app import finance_capture
+        finance_capture.install(engine)
     from app import audit_ledger
     try:audit_ledger.install(engine)
     except audit_ledger.AuditError:
@@ -36,25 +43,50 @@ def engine_for(url):
     return engine
 
 
+def local_transaction(function, attempts=3):
+    """Only trusted local work; never replay a commit with an unknown outcome."""
+    for attempt in range(attempts):
+        try:return function()
+        except OperationalError as exc:
+            code=getattr(getattr(exc,'orig',None),'sqlite_errorcode',0) or 0
+            if (code & 255) not in (5,6) or getattr(exc,'database_transaction_stage',None)=='begin' or not getattr(exc,'local_rollback_confirmed',False) or attempt==attempts-1:raise
+            time.sleep(.05*2**attempt)
+
+
 @contextmanager
 def db(write=False):
     with engine_for(database_url()).connect() as conn:
         if write and database_url().startswith('sqlite'):
-            conn.exec_driver_sql('BEGIN IMMEDIATE')
-        else:
-            conn.begin()
+            # Retrying admission is safe: no caller code has executed yet.
+            for attempt in range(3):
+                try:conn.exec_driver_sql('BEGIN IMMEDIATE');break
+                except OperationalError as exc:
+                    conn.rollback()
+                    exc.database_transaction_stage='begin';exc.local_rollback_confirmed=True
+                    code=getattr(getattr(exc,'orig',None),'sqlite_errorcode',0) or 0
+                    if (code & 255) not in (5,6) or attempt==2:raise
+                    time.sleep(.05*2**attempt)
+        else:conn.begin()
         conn.info.pop('audit_heads',None)
+        phase='body'
         try:
             yield conn
+            phase='commit'
             conn.commit()
-        except BaseException:
-            conn.rollback();conn.info.pop('audit_heads',None)
+        except BaseException as exc:
+            rolled_back=False
+            try:conn.rollback();rolled_back=True
+            except Exception:pass  # Preserve the original error; rollback is unproven.
+            conn.info.pop('audit_heads',None)
+            if isinstance(exc,OperationalError):
+                exc.database_transaction_stage=phase
+                exc.local_rollback_confirmed=phase=='body' and rolled_back
             raise
         else:
             heads=conn.info.pop('audit_heads',None)
             if heads:
                 from app.audit_ledger import flush
-                flush(heads)  # Commit succeeded; checkpoint failure must say so. No blind retry.
+                flush(heads)  # Already committed: no automatic replay.
 
 
 def put(conn, kind, item, shop='default'):
@@ -71,7 +103,7 @@ def put(conn, kind, item, shop='default'):
 
 
 def save(item, kind='task', shop='default'):
-    with db() as conn:
+    with db(write=True) as conn:
         return put(conn, kind, item, shop)
 
 
@@ -119,7 +151,7 @@ def enqueue(task, resume=None, conn=None):
 def claim(lease_seconds=120):
     now = time.time()
     available = or_(jobs.c.state == 'queued', and_(jobs.c.state == 'running', jobs.c.lease < now))
-    with db() as conn:
+    with db(write=True) as conn:
         row = conn.execute(select(jobs).where(available).order_by(jobs.c.id).limit(1)).mappings().first()
         if not row:
             return None

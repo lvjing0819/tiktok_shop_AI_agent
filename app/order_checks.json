@@ -1,0 +1,140 @@
+{
+  "version": "order-evidence-v1",
+  "scope": "workspace_all_countries_and_shops",
+  "checks": {
+    "snapshot": {
+      "name": "完整记录与来源",
+      "requires": [
+        "before_complete",
+        "after_complete",
+        "table",
+        "business_key"
+      ],
+      "missing": "尚未核验：缺少同一记录的完整前后数据，请重新查询订单。",
+      "evidence_description": "同一订单或商品明细的完整原记录、同一次API返回的完整新记录，以及记录身份。"
+    },
+    "field_update": {
+      "name": "字段更新",
+      "requires": [
+        "before_record",
+        "after_record",
+        "after_field"
+      ],
+      "missing": "尚未核验：平台未返回所需字段，不能按空值处理。",
+      "evidence_description": "完整前后记录、API是否实际返回了所检查字段；未返回不能当成空值。"
+    },
+    "guard": {
+      "name": "规则触发条件",
+      "requires": [
+        "rule.guards.*"
+      ],
+      "missing": "尚未核验：缺少规则条件字段。",
+      "evidence_description": "规则条件涉及的全部字段，新值来自同一次API返回。"
+    },
+    "fill_empty": {
+      "name": "仅空值补全",
+      "requires": [
+        "before_record",
+        "after_field"
+      ],
+      "missing": "尚未核验：无法确认原值是否为空或新值是否有效。",
+      "evidence_description": "原记录是否包含该字段及其原值、平台实际返回的新值。"
+    },
+    "identity": {
+      "name": "记录身份一致",
+      "fields": {
+        "platform_order_headers_v1": [
+          "id",
+          "create_time"
+        ],
+        "platform_order_line_items_v1": [
+          "id",
+          "sku_id"
+        ]
+      },
+      "missing": "尚未核验：缺少订单或商品明细身份字段。",
+      "evidence_description": "订单ID和创建时间，或商品明细ID和SKU ID；前后必须一致。"
+    },
+    "cancel": {
+      "name": "取消字段更新",
+      "targets": [
+        "cancel_reason",
+        "cancel_time",
+        "cancellation_initiator"
+      ],
+      "requires": [
+        "status",
+        "cancellation_initiator",
+        "rule.fields.*"
+      ],
+      "guards": {
+        "status": "CANCELLED"
+      },
+      "missing": "尚未核验：缺少取消状态、实际发起方或所选取消字段。",
+      "evidence_description": "已取消状态、实际取消发起方和本次所选取消字段；不额外要求未选字段。"
+    },
+    "capability": {
+      "name": "程序规则加载检查",
+      "source": "synthetic_capability_test",
+      "business_evidence": false,
+      "evidence_description": "按同一依赖清单构造程序能力测试输入，不代表真实订单已核验。"
+    }
+  },
+  "common": {
+    "optional_preserve_when_absent": {
+      "platform_order_headers_v1": ["is_buyer_request_cancel", "request_cancel_time"]
+    },
+    "direct_fields": {
+      "platform_order_headers_v1": [
+        "is_buyer_request_cancel",
+        "request_cancel_time",
+        "recipient_address",
+        "update_time",
+        "status",
+        "collection_time",
+        "delivery_time",
+        "rts_time",
+        "cancel_order_sla_time"
+      ],
+      "platform_order_line_items_v1": [
+        "sku_image",
+        "display_status",
+        "package_status",
+        "rts_time"
+      ]
+    },
+    "tracking": {
+      "field": "tracking_number",
+      "mode": "fill_empty",
+      "requires": [
+        "before_record",
+        "tracking_number"
+      ],
+      "reject_nonempty_replacement": true
+    },
+    "status": {
+      "field": "status",
+      "reject_from": "CANCELLED",
+      "unless_to": "CANCELLED"
+    },
+    "direct_types": {
+      "platform_order_headers_v1": {
+        "is_buyer_request_cancel": "boolean",
+        "request_cancel_time": "timestamp",
+        "recipient_address": "object",
+        "update_time": "timestamp",
+        "status": "string",
+        "collection_time": "timestamp",
+        "delivery_time": "timestamp",
+        "rts_time": "timestamp",
+        "cancel_order_sla_time": "timestamp"
+      },
+      "platform_order_line_items_v1": {
+        "sku_image": "string",
+        "display_status": "string",
+        "package_status": "string",
+        "rts_time": "timestamp"
+      }
+    }
+  }
+}

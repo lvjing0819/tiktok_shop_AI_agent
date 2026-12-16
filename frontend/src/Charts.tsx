@@ -51,8 +51,8 @@ export function OrderChart({
       >
         <defs>
           <linearGradient id="order-area" x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0%" stopColor="#169a80" stopOpacity=".15" />
-            <stop offset="100%" stopColor="#169a80" stopOpacity=".01" />
+            <stop offset="0%" stopColor="var(--ab-accent)" stopOpacity=".15" />
+            <stop offset="100%" stopColor="var(--ab-accent)" stopOpacity=".01" />
           </linearGradient>
         </defs>
         {[0, 1, 2, 3, 4].map((i) => (
@@ -62,14 +62,14 @@ export function OrderChart({
               x2={width - right}
               y1={y((i * ceil) / 4)}
               y2={y((i * ceil) / 4)}
-              stroke="#edf0f2"
+              stroke="var(--ab-line)"
               strokeDasharray={i ? "3 4" : undefined}
             />
             <text
               x={left - 12}
               y={y((i * ceil) / 4) + 4}
               textAnchor="end"
-              fill="#929aa4"
+              fill="var(--ab-muted)"
               fontSize="10"
             >
               {(i * ceil) / 4}
@@ -83,7 +83,7 @@ export function OrderChart({
         <path
           d={line}
           fill="none"
-          stroke="#128b73"
+          stroke="var(--ab-accent)"
           strokeWidth="2.5"
           strokeLinejoin="round"
         />
@@ -104,15 +104,15 @@ export function OrderChart({
               cx={x(i)}
               cy={y(d.count)}
               r={hover === i ? 5 : 3.5}
-              fill="white"
-              stroke="#128b73"
+              fill="var(--ab-bg)"
+              stroke="var(--ab-accent)"
               strokeWidth="2"
             />
             <text
               x={x(i)}
               y={height - 8}
               textAnchor="middle"
-              fill="#929aa4"
+              fill="var(--ab-muted)"
               fontSize="10"
             >
               {d.label}
@@ -125,12 +125,12 @@ export function OrderChart({
                   width="64"
                   height="25"
                   rx="5"
-                  fill="#21332e"
+                  fill="var(--ab-surface-raised)"
                 />
                 <text
                   x={Math.min(x(i) + 2, width - 42)}
                   y={Math.max(y(d.count) - 17, 17)}
-                  fill="white"
+                  fill="var(--ab-text)"
                   fontSize="11"
                   textAnchor="middle"
                 >

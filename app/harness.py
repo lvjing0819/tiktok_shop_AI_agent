@@ -11,7 +11,7 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 from jsonschema import Draft202012Validator
 from sqlalchemy import select
 from langgraph.graph import StateGraph, START, END
-from app import store, model, execution_context, agent_state, agent_artifacts
+from app import store, model, execution_context, agent_state, agent_artifacts, completion_review
 from app import prompt_security as ps
 from app.tool_registry import ExecutionError
 
@@ -138,6 +138,7 @@ def create(workspace, question, plan, budget=None, session_id=None, file_ids=Non
             'code_permission':None, 'status': 'draft' if plan.steps else 'waiting_input', 'steps': {s.id: {'status': 'pending', 'attempts': 0} for s in plan.steps},
             'budget': (budget or Budget()).model_dump(), 'usage': {'model_calls': 0, 'tool_calls': 0, 'remote_calls': 0, 'reported_tokens': 0, 'unreported_usage_calls': 0},
             'active_seconds': 0, 'created_at': time.time(), 'updated_at': time.time(), 'events': [], 'lease_owner': None, 'lease_until': 0, 'approval': None}
+    item['review_brief'] = completion_review.brief(question, value['title'], steps=value['steps'], parameters={'steps': value['steps']})
     agent_state.initialize(item)
     timeline(item, 'plan_created', revision=1)
     with store.db(write=True) as conn:
@@ -179,7 +180,8 @@ def revise(workspace, key, revision, plan, state_version=None):
             else:
                 states[step.id] = {'status':'pending','attempts':0,'state_version':prior.get('state_version',0)+1,'execution_id':str(uuid4()),'attempt_id':None}
         r.update(plan=value, plan_hash=digest(value), revision=revision+1, status='draft' if plan.steps else 'waiting_input', steps=states, approval=None, code_permission=None)
-        for field in ('final_delivery','finalization_status','pending_approval'):r.pop(field,None)
+        r['review_brief'] = completion_review.brief(r['question'], value['title'], steps=value['steps'], parameters={'steps': value['steps']}, revision=r['revision'])
+        for field in ('final_delivery','finalization_status','pending_approval','completion_review','next_review_at'):r.pop(field,None)
         timeline(r,'plan_revised',revision=r['revision'],reused_steps=reused)
         agent_state.save(conn,r,workspace)
         return r
@@ -269,10 +271,10 @@ def claim():
         for payload, workspace in rows:
             r = agent_state.initialize(json.loads(payload))
             if r.get('archived'):continue
-            if r['status'] == 'queued' or (r['status'] == 'running' and r.get('lease_until', 0) < time.time()):
+            if r['status'] == 'queued' or (r['status'] in ('running','reviewing') and r.get('lease_until', 0) < time.time()) or (r['status']=='waiting_result' and r.get('next_review_at',0)<=time.time()):
                 from app.sandbox_idle import claimable
                 if not claimable(conn,workspace,r['id']):continue
-                owner = str(uuid4());r.update(status='running', lease_owner=owner, lease_until=time.time()+120)
+                owner = str(uuid4());r.update(status='reviewing' if r['status']=='reviewing' else 'running', lease_owner=owner, lease_until=time.time()+120)
                 timeline(r, 'execution_claimed')
                 agent_state.save(conn,r,workspace)
                 return r['id'], workspace, owner
@@ -282,7 +284,7 @@ def claim():
 def renew(key, workspace, owner):
     with store.db(write=True) as conn:
         r = lock(conn, key, workspace, owner)
-        if r['status'] != 'running':return False
+        if r['status'] not in ('running','reviewing'):return False
         r['lease_until'] = time.time()+120
         agent_state.save(conn,r,workspace,bump=False)
         return True
@@ -505,7 +507,7 @@ def execute_next(key, workspace, owner):
             plan=Plan.model_validate(r['plan'])
             candidates=[s for s in plan.steps if r['steps'][s.id]['status']!='completed' and all(r['steps'][dep]['status']=='completed' for dep in s.depends_on)]
             if not candidates:
-                r['status']='completed' if all(s['status']=='completed' for s in r['steps'].values()) else 'blocked'
+                r['status']='reviewing' if all(s['status']=='completed' for s in r['steps'].values()) else 'blocked'
                 timeline(r,r['status']);agent_state.save(conn,r,workspace)
                 return
             step=candidates[0]
@@ -513,14 +515,29 @@ def execute_next(key, workspace, owner):
             if state.get('external_started'):
                 receipt=store.get(call_key(r,step,resolve(step,r),registry().get(step.tool,step.agent)),'agent_call',workspace,conn)
                 if not receipt or receipt.get('status')!='completed':raise ExecutionError('外部写操作结果尚未确认，禁止自动重复提交')
-            if state['attempts']>=3:raise ExecutionError('该步骤已达到重试上限')
+            polling = state['status']=='waiting_result'
+            if not polling and state['attempts']>=3:raise ExecutionError('该步骤已达到重试上限')
             args=resolve(step,r)
             state['tool_version']=registry().get(step.tool,step.agent).version
-            agent_state.step_change(state,status='running',attempts=state['attempts']+1,attempt_id=str(uuid4()),started_at=time.time())
+            agent_state.step_change(state,status='running',attempts=state['attempts']+(0 if polling else 1),attempt_id=str(uuid4()),started_at=time.time())
             scope.step_id=step.id;scope.attempt_id=state['attempt_id']
             timeline(r,'step_started',step=step.id,agent=step.agent)
             agent_state.save(conn,r,workspace)
-        result=asyncio.run(run_role(scope,step,args))
+        if polling:
+            # Only inspect the existing approved campaign; never re-run its write tool.
+            if step.tool!='affiliate.invite':raise ExecutionError('该后台任务没有只读核查适配器')
+            previous=agent_artifacts.load(state['result'],workspace)
+            from app.affiliate_campaigns import status_data
+            result={**previous,'status':'completed','data':status_data(workspace,previous['data']['campaign_id'])}
+        else:
+            result=asyncio.run(run_role(scope,step,args))
+        checked=None
+        if result['status']=='completed':
+            result,checked=completion_review.gate_step(workspace,get(key,workspace),step,result)
+            result={**result,'completion_review':checked}
+            if checked['verdict']!='passed':
+                result['status']='waiting_result' if checked['verdict']=='pending' else 'waiting_input'
+
         with store.db(write=True) as conn:
             r=scope.assert_current(conn);state=r['steps'][step.id]
             agent_state.step_change(state,status=result['status'],result=result,ended_at=time.time())
@@ -528,6 +545,10 @@ def execute_next(key, workspace, owner):
                 resolved_hash=digest([r['plan_hash'],step.id,registry().get(step.tool,step.agent).name,registry().get(step.tool,step.agent).version,args])
                 r['pending_approval']={'step_id':step.id,'arguments':redact(args),'binding_hash':resolved_hash}
             if result['status']!='completed':r['status']=result['status']
+            if checked:
+                completion_review.record(conn,workspace,key+':'+step.id,checked,run_id=key,url='/?view=operations&run='+key)
+                timeline(r,'step_reviewed',step=step.id,verdict=checked['verdict'],review_id=checked['id'])
+                if checked['verdict']=='pending':r['next_review_at']=time.time()+30
             timeline(r,'step_finished',step=step.id,status=result['status'])
             r['active_seconds']=scope.base_seconds+time.monotonic()-scope.started
             agent_state.save(conn,r,workspace)
@@ -578,7 +599,7 @@ def process_one():
         'deadline_monotonic':time.monotonic()+max(.01,r['budget']['max_active_seconds']-r['active_seconds'])})
     task_token=active_task.set(task)
     try:
-        graph().invoke({'run_id':key,'workspace':workspace,'owner':owner},{'recursion_limit':30})
+        if r['status']!='reviewing':graph().invoke({'run_id':key,'workspace':workspace,'owner':owner},{'recursion_limit':30})
         consolidate(key,workspace,owner)
     finally:
         cleanup_error=None
@@ -619,7 +640,7 @@ def process_one():
 def consolidate(key,workspace,owner):
     """Leader collects persisted deliveries; it cannot add business actions."""
     r=get(key,workspace)
-    if r['status']!='completed' or r.get('finalization_status')=='completed':return
+    if r['status']!='reviewing':return
     deliveries=[{'step_id':s['id'],'agent':s['agent'],'goal':s['goal'],'result':agent_artifacts.load(r['steps'][s['id']].get('result',{}),workspace)} for s in r['plan']['steps']]
     fallback='\n\n'.join(d['agent']+'：'+(d['result'].get('agent_summary') or d['result'].get('summary','')) for d in deliveries)
     answer={'answer':fallback,'source_steps':[d['step_id'] for d in deliveries],'limitations':['完整数据与接口证据见各步骤交付物。']}
@@ -645,8 +666,16 @@ def consolidate(key,workspace,owner):
     finally:
         execution_context.observer.reset(token)
         execution_context.thinking.reset(thinking_token)
+    token=execution_context.observer.set(scope)
+    try:
+        checked=completion_review.review(r.get('review_brief'),{d['step_id']:d['result'] for d in deliveries},answer=answer)
+    finally:execution_context.observer.reset(token)
     with store.db(write=True) as conn:
         current=lock(conn,key,workspace,owner)
+        if current['status']!='reviewing' or current['revision']!=r['revision'] or current['plan_hash']!=r['plan_hash']:return
+        current.update(status='completed' if checked['verdict']=='passed' else 'waiting_input',completion_review=checked)
+        completion_review.record(conn,workspace,key+':final',checked,run_id=key,url='/?view=operations&run='+key)
+        timeline(current,'task_reviewed',verdict=checked['verdict'],review_id=checked['id'])
         current.update(final_delivery=redact(answer),finalization_status=status,active_seconds=scope.base_seconds+time.monotonic()-scope.started)
         agent_state.save(conn,current,workspace)
 
@@ -654,4 +683,4 @@ def consolidate(key,workspace,owner):
 def metrics(workspace):
     runs=store.list_records('operation_run',workspace)
     traces=store.list_records('tool_trace',workspace)
-    return {'run_count':len(runs),'completed':sum(r['status']=='completed' for r in runs),'failed':sum(r['status'] in ('failed','budget_exceeded') for r in runs),'waiting':sum(r['status'] in ('waiting_input','waiting_approval','blocked') for r in runs),'active_seconds':sum(r['active_seconds'] for r in runs),'usage':{k:sum(r['usage'][k] for r in runs) for k in ('model_calls','tool_calls','remote_calls','reported_tokens','unreported_usage_calls')},'tool_failures':sum(t['status']=='failed' for t in traces),'model_cost_currency':None,'cost_note':'记录调用次数和供应商报告token；未配置价格表，不将token用量宣称为实际账单金额。用量预算在每次调用前检查，无法撤销已产生费用。','quality_note':'任务完成状态不等于离线质量评估通过。'}
+    return {'run_count':len(runs),'completed':sum(r['status']=='completed' for r in runs),'failed':sum(r['status'] in ('failed','budget_exceeded') for r in runs),'waiting':sum(r['status'] in ('waiting_input','waiting_approval','blocked') for r in runs),'active_seconds':sum(r['active_seconds'] for r in runs),'usage':{k:sum(r['usage'][k] for r in runs) for k in ('model_calls','tool_calls','remote_calls','reported_tokens','unreported_usage_calls')},'tool_failures':sum(t['status']=='failed' for t in traces),'model_cost_currency':None,'cost_note':'记录调用次数和供应商报告token；未配置价格表，不将token用量宣称为实际账单金额。用量预算在每次调用前检查，无法撤销已产生费用。','quality_note':'新任务只有独立审核通过才标记完成；历史任务不追认审核。'}

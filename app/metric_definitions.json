@@ -68,8 +68,8 @@
       "label": "净结算额",
       "source": "finance",
       "unit": "currency",
-      "date_basis": "所选UTC账单生成日期；关联订单可能在更早日期创建。",
-      "formula": "账单settlement_amount之和。",
+      "date_basis": "所选日期内创建的订单，按店铺当地时区；统计这些订单截至最近同步的结算流水，结算可发生在周期外。",
+      "formula": "所选创建期订单的已返回结算流水净额之和；无流水订单不记为零结算。",
       "limitations": "净结算不是利润或银行逐单到账；不同币种不相加。",
       "comparison": "relative"
     },
@@ -77,8 +77,8 @@
       "label": "已结算营收",
       "source": "finance",
       "unit": "currency",
-      "date_basis": "所选UTC账单生成日期；关联订单可能在更早日期创建。",
-      "formula": "账单revenue_amount之和。",
+      "date_basis": "所选日期内创建的订单，按店铺当地时区；统计这些订单截至最近同步的结算流水，结算可发生在周期外。",
+      "formula": "所选创建期订单的结算流水收入合计，不使用整张账单收入。",
       "limitations": "净结算不是利润或银行逐单到账；不同币种不相加。",
       "comparison": "relative"
     },
@@ -86,8 +86,8 @@
       "label": "账单费用合计",
       "source": "finance",
       "unit": "currency",
-      "date_basis": "所选UTC账单生成日期；关联订单可能在更早日期创建。",
-      "formula": "账单fee_amount之和，保留平台正负号。",
+      "date_basis": "所选日期内创建的订单，按店铺当地时区；统计这些订单截至最近同步的结算流水，结算可发生在周期外。",
+      "formula": "所选创建期订单的结算流水费用及税费合计，保留平台正负号。",
       "limitations": "净结算不是利润或银行逐单到账；不同币种不相加。 环比/同比按金额绝对值比较规模；正负方向变化时单独标注，不把退款与收费混算增长率。",
       "comparison": "magnitude"
     },
@@ -95,8 +95,8 @@
       "label": "已支付状态账单金额",
       "source": "finance",
       "unit": "currency",
-      "date_basis": "所选UTC账单生成日期；关联订单可能在更早日期创建。",
-      "formula": "仅汇总payment_status=PAID的账单净结算额；不是逐笔银行到账。",
+      "date_basis": "所选日期内创建的订单，按店铺当地时区；统计这些订单截至最近同步的结算流水，结算可发生在周期外。",
+      "formula": "当前订单维度接口未提供可靠的银行到账金额，显示未知。",
       "limitations": "净结算不是利润或银行逐单到账；不同币种不相加。",
       "comparison": "relative"
     },
@@ -104,7 +104,7 @@
       "label": "流水净额",
       "source": "finance",
       "unit": "currency",
-      "date_basis": "所选UTC账单生成日期；关联订单可能在更早日期创建。",
+      "date_basis": "所选日期内创建的订单，按店铺当地时区；统计这些订单截至最近同步的结算流水，结算可发生在周期外。",
       "formula": "本期账单全部交易流水settlement_amount之和；缺少任何净额字段则未知。",
       "limitations": "净结算不是利润或银行逐单到账；不同币种不相加。",
       "comparison": "relative"
@@ -113,8 +113,8 @@
       "label": "账单减流水差额",
       "source": "finance",
       "unit": "currency",
-      "date_basis": "所选UTC账单生成日期；关联订单可能在更早日期创建。",
-      "formula": "账单净结算额 − 全部交易流水净额；0表示该币种金额对平。",
+      "date_basis": "所选日期内创建的订单，按店铺当地时区；统计这些订单截至最近同步的结算流水，结算可发生在周期外。",
+      "formula": "整张账单包含其他创建期订单，不能与本页订单流水直接比较。",
       "limitations": "净结算不是利润或银行逐单到账；不同币种不相加。",
       "comparison": "relative"
     },
@@ -122,8 +122,8 @@
       "label": "账单数",
       "source": "finance",
       "unit": "份",
-      "date_basis": "所选UTC账单生成日期；关联订单可能在更早日期创建。",
-      "formula": "按账单ID去重。",
+      "date_basis": "所选日期内创建的订单，按店铺当地时区；统计这些订单截至最近同步的结算流水，结算可发生在周期外。",
+      "formula": "所选创建期订单结算流水关联的不同账单数量。",
       "limitations": "",
       "comparison": "relative"
     },
@@ -131,7 +131,7 @@
       "label": "结算关联订单数",
       "source": "finance",
       "unit": "单",
-      "date_basis": "所选UTC账单生成日期；关联订单可能在更早日期创建。",
+      "date_basis": "所选日期内创建的订单，按店铺当地时区；统计这些订单截至最近同步的结算流水，结算可发生在周期外。",
       "formula": "从type=ORDER且含order_id的流水中按订单ID去重。",
       "limitations": "",
       "comparison": "relative"
@@ -140,7 +140,7 @@
       "label": "交易流水数",
       "source": "finance",
       "unit": "笔",
-      "date_basis": "所选UTC账单生成日期；关联订单可能在更早日期创建。",
+      "date_basis": "所选日期内创建的订单，按店铺当地时区；统计这些订单截至最近同步的结算流水，结算可发生在周期外。",
       "formula": "按账单ID+流水ID去重，包含调整流水。",
       "limitations": "",
       "comparison": "relative"
@@ -149,7 +149,7 @@
       "label": "调整流水数",
       "source": "finance",
       "unit": "笔",
-      "date_basis": "所选UTC账单生成日期；关联订单可能在更早日期创建。",
+      "date_basis": "所选日期内创建的订单，按店铺当地时区；统计这些订单截至最近同步的结算流水，结算可发生在周期外。",
       "formula": "type不是ORDER的流水条数。",
       "limitations": "",
       "comparison": "relative"
@@ -158,7 +158,7 @@
       "label": "非零费用项目数",
       "source": "finance",
       "unit": "项",
-      "date_basis": "所选UTC账单生成日期；关联订单可能在更早日期创建。",
+      "date_basis": "所选日期内创建的订单，按店铺当地时区；统计这些订单截至最近同步的结算流水，结算可发生在周期外。",
       "formula": "本期金额非零的费用字段数，不是费用总金额。",
       "limitations": "",
       "comparison": "relative"
@@ -167,7 +167,7 @@
       "label": "正净额结算订单数",
       "source": "finance",
       "unit": "单",
-      "date_basis": "所选UTC账单生成日期；关联订单可能在更早日期创建。",
+      "date_basis": "所选日期内创建的订单，按店铺当地时区；统计这些订单截至最近同步的结算流水，结算可发生在周期外。",
       "formula": "先按订单汇总本期结算流水净额，再按大于0、等于0、小于0分类。",
       "limitations": "零净额不等于未回款；没有结算流水的订单不在这些分类中。",
       "comparison": "relative"
@@ -176,7 +176,7 @@
       "label": "正净额结算订单金额",
       "source": "finance",
       "unit": "currency",
-      "date_basis": "所选UTC账单生成日期；关联订单可能在更早日期创建。",
+      "date_basis": "所选日期内创建的订单，按店铺当地时区；统计这些订单截至最近同步的结算流水，结算可发生在周期外。",
       "formula": "该分类订单的本期流水净额之和。",
       "limitations": "不是这些订单的历史全部回款。",
       "comparison": "relative"
@@ -185,7 +185,7 @@
       "label": "正净额结算订单占比",
       "source": "finance",
       "unit": "%",
-      "date_basis": "所选UTC账单生成日期；关联订单可能在更早日期创建。",
+      "date_basis": "所选日期内创建的订单，按店铺当地时区；统计这些订单截至最近同步的结算流水，结算可发生在周期外。",
       "formula": "该分类订单数 ÷ 本期结算关联订单数 × 100%。",
       "limitations": "环比/同比为百分点差。",
       "comparison": "percentage_points"
@@ -194,7 +194,7 @@
       "label": "零净额结算订单数",
       "source": "finance",
       "unit": "单",
-      "date_basis": "所选UTC账单生成日期；关联订单可能在更早日期创建。",
+      "date_basis": "所选日期内创建的订单，按店铺当地时区；统计这些订单截至最近同步的结算流水，结算可发生在周期外。",
       "formula": "先按订单汇总本期结算流水净额，再按大于0、等于0、小于0分类。",
       "limitations": "零净额不等于未回款；没有结算流水的订单不在这些分类中。",
       "comparison": "relative"
@@ -203,7 +203,7 @@
       "label": "零净额结算订单金额",
       "source": "finance",
       "unit": "currency",
-      "date_basis": "所选UTC账单生成日期；关联订单可能在更早日期创建。",
+      "date_basis": "所选日期内创建的订单，按店铺当地时区；统计这些订单截至最近同步的结算流水，结算可发生在周期外。",
       "formula": "该分类订单的本期流水净额之和。",
       "limitations": "不是这些订单的历史全部回款。",
       "comparison": "relative"
@@ -212,7 +212,7 @@
       "label": "零净额结算订单占比",
       "source": "finance",
       "unit": "%",
-      "date_basis": "所选UTC账单生成日期；关联订单可能在更早日期创建。",
+      "date_basis": "所选日期内创建的订单，按店铺当地时区；统计这些订单截至最近同步的结算流水，结算可发生在周期外。",
       "formula": "该分类订单数 ÷ 本期结算关联订单数 × 100%。",
       "limitations": "环比/同比为百分点差。",
       "comparison": "percentage_points"
@@ -221,7 +221,7 @@
       "label": "负净额结算订单数",
       "source": "finance",
       "unit": "单",
-      "date_basis": "所选UTC账单生成日期；关联订单可能在更早日期创建。",
+      "date_basis": "所选日期内创建的订单，按店铺当地时区；统计这些订单截至最近同步的结算流水，结算可发生在周期外。",
       "formula": "先按订单汇总本期结算流水净额，再按大于0、等于0、小于0分类。",
       "limitations": "零净额不等于未回款；没有结算流水的订单不在这些分类中。",
       "comparison": "relative"
@@ -230,7 +230,7 @@
       "label": "负净额结算订单金额",
       "source": "finance",
       "unit": "currency",
-      "date_basis": "所选UTC账单生成日期；关联订单可能在更早日期创建。",
+      "date_basis": "所选日期内创建的订单，按店铺当地时区；统计这些订单截至最近同步的结算流水，结算可发生在周期外。",
       "formula": "该分类订单的本期流水净额之和。",
       "limitations": "不是这些订单的历史全部回款。 环比/同比按金额绝对值比较规模；正负方向变化时单独标注，不把退款与收费混算增长率。",
       "comparison": "magnitude"
@@ -239,7 +239,7 @@
       "label": "负净额结算订单占比",
       "source": "finance",
       "unit": "%",
-      "date_basis": "所选UTC账单生成日期；关联订单可能在更早日期创建。",
+      "date_basis": "所选日期内创建的订单，按店铺当地时区；统计这些订单截至最近同步的结算流水，结算可发生在周期外。",
       "formula": "该分类订单数 ÷ 本期结算关联订单数 × 100%。",
       "limitations": "环比/同比为百分点差。",
       "comparison": "percentage_points"
@@ -329,7 +329,7 @@
       "label": "费用项目原值",
       "source": "finance",
       "unit": "currency",
-      "date_basis": "所选UTC账单生成日期；关联订单可能在更早日期创建。",
+      "date_basis": "所选日期内创建的订单，按店铺当地时区；统计这些订单截至最近同步的结算流水，结算可发生在周期外。",
       "formula": "按订单汇总该费用字段，只有该订单每条流水都明确返回该字段才计入；保留正负号。",
       "limitations": "不同币种不相加；来源、字段或明细不全时不计算增长率。 环比/同比按金额绝对值比较规模；正负方向变化时单独标注，不把退款与收费混算增长率。",
       "comparison": "magnitude"
@@ -338,7 +338,7 @@
       "label": "费用净额非零订单数",
       "source": "finance",
       "unit": "单",
-      "date_basis": "所选UTC账单生成日期；关联订单可能在更早日期创建。",
+      "date_basis": "所选日期内创建的订单，按店铺当地时区；统计这些订单截至最近同步的结算流水，结算可发生在周期外。",
       "formula": "该费用字段本期净额非零、且字段完整的去重订单数。",
       "limitations": "不同币种不相加；来源、字段或明细不全时不计算增长率。",
       "comparison": "relative"
@@ -347,7 +347,7 @@
       "label": "费用净额明确零订单数",
       "source": "finance",
       "unit": "单",
-      "date_basis": "所选UTC账单生成日期；关联订单可能在更早日期创建。",
+      "date_basis": "所选日期内创建的订单，按店铺当地时区；统计这些订单截至最近同步的结算流水，结算可发生在周期外。",
       "formula": "该费用字段本期净额明确为0的订单数；未知字段不在其中。",
       "limitations": "不同币种不相加；来源、字段或明细不全时不计算增长率。",
       "comparison": "relative"
@@ -356,7 +356,7 @@
       "label": "费用字段未知订单数",
       "source": "finance",
       "unit": "单",
-      "date_basis": "所选UTC账单生成日期；关联订单可能在更早日期创建。",
+      "date_basis": "所选日期内创建的订单，按店铺当地时区；统计这些订单截至最近同步的结算流水，结算可发生在周期外。",
       "formula": "至少一条订单流水未返回该费用字段的订单数。",
       "limitations": "不同币种不相加；来源、字段或明细不全时不计算增长率。",
       "comparison": "relative"
@@ -365,7 +365,7 @@
       "label": "费用占对应营收比例",
       "source": "finance",
       "unit": "%",
-      "date_basis": "所选UTC账单生成日期；关联订单可能在更早日期创建。",
+      "date_basis": "所选日期内创建的订单，按店铺当地时区；统计这些订单截至最近同步的结算流水，结算可发生在周期外。",
       "formula": "绝对费用净额 ÷ 净额非零且字段完整的订单营收 × 100%。",
       "limitations": "不同币种不相加；来源、字段或明细不全时不计算增长率。",
       "comparison": "percentage_points"
@@ -501,7 +501,7 @@
       "label": "账单支付状态数量",
       "source": "finance",
       "unit": "份",
-      "date_basis": "所选UTC账单生成日期；关联订单可能在更早日期创建。",
+      "date_basis": "所选日期内创建的订单，按店铺当地时区；统计这些订单截至最近同步的结算流水，结算可发生在周期外。",
       "formula": "按平台账单payment_status分组的账单数。",
       "limitations": "不同币种不相加；来源、字段或明细不全时不计算增长率。",
       "comparison": "relative"
@@ -735,7 +735,7 @@
       "label": "净额未知结算订单数",
       "source": "finance",
       "unit": "单",
-      "date_basis": "所选UTC账单生成日期；关联订单可能在更早日期创建。",
+      "date_basis": "所选日期内创建的订单，按店铺当地时区；统计这些订单截至最近同步的结算流水，结算可发生在周期外。",
       "formula": "至少一条结算流水未返回净额，不能完成订单净额分类的订单数。",
       "limitations": "",
       "comparison": "relative"
@@ -802,6 +802,186 @@
       "formula": "本工作区全部已保存订单占用记录数，包括已取消或完成出库记录；不等于当前占用件数。",
       "limitations": "只汇总已知库存；缺少历史记录不回填为0。",
       "comparison": "relative"
+    },
+    "orders.status_UNPAID": {
+      "label": "待付款订单数",
+      "source": "orders",
+      "unit": "单",
+      "date_basis": "所选日期内创建的订单，按各店铺当地时区；订单状态取最近一次同步值，不还原历史当日状态。",
+      "formula": "订单当前状态恰为UNPAID，每笔订单仅归入一类。",
+      "limitations": "下单后尚未完成付款",
+      "comparison": "relative"
+    },
+    "orders.status_UNPAID_rate": {
+      "label": "待付款占总订单比例",
+      "source": "orders",
+      "unit": "%",
+      "date_basis": "所选日期内创建的订单，按各店铺当地时区；订单状态取最近一次同步值，不还原历史当日状态。",
+      "formula": "待付款订单数 ÷ 全部订单数 × 100%；分母为0时未知。",
+      "limitations": "下单后尚未完成付款",
+      "comparison": "percentage_points"
+    },
+    "orders.status_ON_HOLD": {
+      "label": "付款后等待期订单数",
+      "source": "orders",
+      "unit": "单",
+      "date_basis": "所选日期内创建的订单，按各店铺当地时区；订单状态取最近一次同步值，不还原历史当日状态。",
+      "formula": "订单当前状态恰为ON_HOLD，每笔订单仅归入一类。",
+      "limitations": "平台等待期内，暂不可发货",
+      "comparison": "relative"
+    },
+    "orders.status_ON_HOLD_rate": {
+      "label": "付款后等待期占总订单比例",
+      "source": "orders",
+      "unit": "%",
+      "date_basis": "所选日期内创建的订单，按各店铺当地时区；订单状态取最近一次同步值，不还原历史当日状态。",
+      "formula": "付款后等待期订单数 ÷ 全部订单数 × 100%；分母为0时未知。",
+      "limitations": "平台等待期内，暂不可发货",
+      "comparison": "percentage_points"
+    },
+    "orders.status_AWAITING_SHIPMENT": {
+      "label": "待发货订单数",
+      "source": "orders",
+      "unit": "单",
+      "date_basis": "所选日期内创建的订单，按各店铺当地时区；订单状态取最近一次同步值，不还原历史当日状态。",
+      "formula": "订单当前状态恰为AWAITING_SHIPMENT，每笔订单仅归入一类。",
+      "limitations": "尚未安排发货",
+      "comparison": "relative"
+    },
+    "orders.status_AWAITING_SHIPMENT_rate": {
+      "label": "待发货占总订单比例",
+      "source": "orders",
+      "unit": "%",
+      "date_basis": "所选日期内创建的订单，按各店铺当地时区；订单状态取最近一次同步值，不还原历史当日状态。",
+      "formula": "待发货订单数 ÷ 全部订单数 × 100%；分母为0时未知。",
+      "limitations": "尚未安排发货",
+      "comparison": "percentage_points"
+    },
+    "orders.status_PARTIALLY_SHIPPING": {
+      "label": "部分发货／未发齐订单数",
+      "source": "orders",
+      "unit": "单",
+      "date_basis": "所选日期内创建的订单，按各店铺当地时区；订单状态取最近一次同步值，不还原历史当日状态。",
+      "formula": "订单当前状态恰为PARTIALLY_SHIPPING，每笔订单仅归入一类。",
+      "limitations": "仅部分商品已安排发货，整单计一次",
+      "comparison": "relative"
+    },
+    "orders.status_PARTIALLY_SHIPPING_rate": {
+      "label": "部分发货／未发齐占总订单比例",
+      "source": "orders",
+      "unit": "%",
+      "date_basis": "所选日期内创建的订单，按各店铺当地时区；订单状态取最近一次同步值，不还原历史当日状态。",
+      "formula": "部分发货／未发齐订单数 ÷ 全部订单数 × 100%；分母为0时未知。",
+      "limitations": "仅部分商品已安排发货，整单计一次",
+      "comparison": "percentage_points"
+    },
+    "orders.status_AWAITING_COLLECTION": {
+      "label": "待揽收订单数",
+      "source": "orders",
+      "unit": "单",
+      "date_basis": "所选日期内创建的订单，按各店铺当地时区；订单状态取最近一次同步值，不还原历史当日状态。",
+      "formula": "订单当前状态恰为AWAITING_COLLECTION，每笔订单仅归入一类。",
+      "limitations": "已安排发货，等待物流商揽收",
+      "comparison": "relative"
+    },
+    "orders.status_AWAITING_COLLECTION_rate": {
+      "label": "待揽收占总订单比例",
+      "source": "orders",
+      "unit": "%",
+      "date_basis": "所选日期内创建的订单，按各店铺当地时区；订单状态取最近一次同步值，不还原历史当日状态。",
+      "formula": "待揽收订单数 ÷ 全部订单数 × 100%；分母为0时未知。",
+      "limitations": "已安排发货，等待物流商揽收",
+      "comparison": "percentage_points"
+    },
+    "orders.status_IN_TRANSIT": {
+      "label": "运输中订单数",
+      "source": "orders",
+      "unit": "单",
+      "date_basis": "所选日期内创建的订单，按各店铺当地时区；订单状态取最近一次同步值，不还原历史当日状态。",
+      "formula": "订单当前状态恰为IN_TRANSIT，每笔订单仅归入一类。",
+      "limitations": "物流商已揽收，正在运输配送",
+      "comparison": "relative"
+    },
+    "orders.status_IN_TRANSIT_rate": {
+      "label": "运输中占总订单比例",
+      "source": "orders",
+      "unit": "%",
+      "date_basis": "所选日期内创建的订单，按各店铺当地时区；订单状态取最近一次同步值，不还原历史当日状态。",
+      "formula": "运输中订单数 ÷ 全部订单数 × 100%；分母为0时未知。",
+      "limitations": "物流商已揽收，正在运输配送",
+      "comparison": "percentage_points"
+    },
+    "orders.status_DELIVERED": {
+      "label": "已签收未完成订单数",
+      "source": "orders",
+      "unit": "单",
+      "date_basis": "所选日期内创建的订单，按各店铺当地时区；订单状态取最近一次同步值，不还原历史当日状态。",
+      "formula": "订单当前状态恰为DELIVERED，每笔订单仅归入一类。",
+      "limitations": "已送达，订单状态尚未完成；不代表未结算",
+      "comparison": "relative"
+    },
+    "orders.status_DELIVERED_rate": {
+      "label": "已签收未完成占总订单比例",
+      "source": "orders",
+      "unit": "%",
+      "date_basis": "所选日期内创建的订单，按各店铺当地时区；订单状态取最近一次同步值，不还原历史当日状态。",
+      "formula": "已签收未完成订单数 ÷ 全部订单数 × 100%；分母为0时未知。",
+      "limitations": "已送达，订单状态尚未完成；不代表未结算",
+      "comparison": "percentage_points"
+    },
+    "orders.status_COMPLETED": {
+      "label": "已完成订单数",
+      "source": "orders",
+      "unit": "单",
+      "date_basis": "所选日期内创建的订单，按各店铺当地时区；订单状态取最近一次同步值，不还原历史当日状态。",
+      "formula": "订单当前状态恰为COMPLETED，每笔订单仅归入一类。",
+      "limitations": "平台订单流程已完成，不等于已结算到账",
+      "comparison": "relative"
+    },
+    "orders.status_COMPLETED_rate": {
+      "label": "已完成占总订单比例",
+      "source": "orders",
+      "unit": "%",
+      "date_basis": "所选日期内创建的订单，按各店铺当地时区；订单状态取最近一次同步值，不还原历史当日状态。",
+      "formula": "已完成订单数 ÷ 全部订单数 × 100%；分母为0时未知。",
+      "limitations": "平台订单流程已完成，不等于已结算到账",
+      "comparison": "percentage_points"
+    },
+    "orders.status_CANCELLED": {
+      "label": "已取消订单数",
+      "source": "orders",
+      "unit": "单",
+      "date_basis": "所选日期内创建的订单，按各店铺当地时区；订单状态取最近一次同步值，不还原历史当日状态。",
+      "formula": "订单当前状态恰为CANCELLED，每笔订单仅归入一类。",
+      "limitations": "已取消，不等于物流异常或退款数量",
+      "comparison": "relative"
+    },
+    "orders.status_CANCELLED_rate": {
+      "label": "已取消占总订单比例",
+      "source": "orders",
+      "unit": "%",
+      "date_basis": "所选日期内创建的订单，按各店铺当地时区；订单状态取最近一次同步值，不还原历史当日状态。",
+      "formula": "已取消订单数 ÷ 全部订单数 × 100%；分母为0时未知。",
+      "limitations": "已取消，不等于物流异常或退款数量",
+      "comparison": "percentage_points"
+    },
+    "orders.status_OTHER": {
+      "label": "状态待核查订单数",
+      "source": "orders",
+      "unit": "单",
+      "date_basis": "所选日期内创建的订单，按各店铺当地时区；订单状态取最近一次同步值，不还原历史当日状态。",
+      "formula": "平台状态未返回或不属于已识别状态的订单数。",
+      "limitations": "平台状态缺失或暂未识别，需核查",
+      "comparison": "relative"
+    },
+    "orders.status_OTHER_rate": {
+      "label": "状态待核查占总订单比例",
+      "source": "orders",
+      "unit": "%",
+      "date_basis": "所选日期内创建的订单，按各店铺当地时区；订单状态取最近一次同步值，不还原历史当日状态。",
+      "formula": "状态待核查订单数 ÷ 全部订单数 × 100%；分母为0时未知。",
+      "limitations": "平台状态缺失或暂未识别，需核查",
+      "comparison": "percentage_points"
     }
   },
   "labels": {
@@ -825,7 +1005,7 @@
   "pages": {
     "analytics": {
       "title": "经营看板口径",
-      "text": "所有金额保留店铺原币；订单按店铺当地创建日期、结算按UTC账单日期、平台GMV按支付期。环比为前一等长周期，同比为去年同月同日。未知不补0；比率比较用百分点。"
+      "text": "所有金额保留店铺原币；全页按店铺当地订单创建日期；平台支付期GMV暂不混入。环比为前一等长周期，同比为去年同月同日。未知不补0；比率比较用百分点。"
     },
     "orders": {
       "title": "订单中心口径",

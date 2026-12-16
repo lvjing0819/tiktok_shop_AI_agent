@@ -1,3 +1,4 @@
+import "./metricTooltip.js";
 import metricCatalog from "../../app/metric_definitions.json";
 
 const safe = (value) => String(value ?? "").replace(/[&<>"']/g, (c) => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"})[c]);
@@ -16,10 +17,20 @@ export function comparisonHtml(entry) {
   }).join("")}</span>`;
 }
 
+export function conciseMetricHelp(id, definition) {
+  const special={
+    'orders.delivered':'所选日期创建的订单中，当前已签收或已完成的订单总数，每单只计一次。',
+    'orders.delivered_rate':'已签收／完成订单数 ÷ 总订单数。环比、同比表示占比相差多少个百分点。',
+    'orders.cancelled':'所选日期创建的订单中，当前已取消的订单数；不等于退款或物流异常单数。',
+    'orders.cancelled_rate':'已取消订单数 ÷ 总订单数。环比、同比按百分点比较。'
+  };
+  return special[id] || (definition.formula.length>120 ? definition.formula.slice(0,117)+'…' : definition.formula);
+}
+
 export function metricDefinitionHtml(id, context = {}) {
   const d=metricCatalog.metrics[id];if(!d)return "";
-  const periods=context.window ? `<p>本期：${safe(context.window.start_date)} — ${safe(context.window.end_date)}<br>环比：${safe(context.previous_window?.start_date)} — ${safe(context.previous_window?.end_date)}<br>同比：${safe(context.year_ago_window?.start_date)} — ${safe(context.year_ago_window?.end_date)}</p>` : "";
-  return `<details class="metric-definition" data-definition="${safe(id)}"><summary aria-label="查看${safe(d.label)}统计口径">口径 ⓘ</summary><div class="metric-definition-body"><strong>${safe(d.label)}</strong><p>${safe(d.formula)}</p><p>日期：${safe(d.date_basis)}</p>${periods}<p>${safe(d.limitations)}</p><p>增长率=(本期−基期)÷|基期|；比例指标比较百分点。费用规模按绝对值比较，正负变号单列。数据不全或基期为0时不计算增长率。</p></div></details>`;
+  const text=d.label+'：'+conciseMetricHelp(id,d);
+  return `<button type="button" class="metric-help-icon" data-definition="${safe(id)}" data-metric-help="${safe(text)}" aria-label="${safe(text)}">!</button>`;
 }
 
 export function metricCellHtml(entry, definition, context = {}) {
@@ -43,5 +54,7 @@ export function dimensionTableHtml(entries, context) {
 }
 
 export function pageGuideHtml(page) {
-  const d=metricCatalog.pages[page];return d?`<details class="page-metric-guide"><summary>${safe(d.title)} ⓘ</summary><p>${safe(d.text)}</p></details>`:"";
+  const d=metricCatalog.pages[page];if(!d)return "";
+  const text=d.text.length>140?d.text.slice(0,137)+'…':d.text;
+  return `<span class="page-metric-guide">${safe(d.title)} <button type="button" class="metric-help-icon" data-metric-help="${safe(text)}" aria-label="${safe(text)}">!</button></span>`;
 }

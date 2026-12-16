@@ -10,6 +10,15 @@ export type Session = {
   summary: string;
   messages?: { role: string; content: string }[];
 };
+export type ReviewBrief = {
+  revision: number; background: string; description: string; hash: string; created_at: number;
+  origin?: string;
+  criteria: {id: string; description: string; goal?: string}[];
+};
+export type CompletionReview = {
+  id: string; version: string; verdict: string; summary: string; created_at: number;
+  checks: {criterion_id: string; verdict: string; reason: string; evidence_refs: string[]}[];
+};
 export type Run = {
   id: string;
   revision: number;
@@ -20,6 +29,9 @@ export type Run = {
   requires_reconciliation?: boolean;
   sandbox_attention?: string;
   question: string;
+  review_brief?: ReviewBrief;
+  completion_review?: CompletionReview;
+  manual_review_request?: {id:string;status:string;created_at:number;updated_at:number};
   status: string;
   created_at: number;
   progress?: { completed: number; total: number };
@@ -46,6 +58,7 @@ export type Run = {
         summary: string;
         artifact_ref?: {id:string;version:number;checksum:string};
         agent_summary?: string;
+        completion_review?: CompletionReview;
         data?: any;
         evidence?: any[];
       };

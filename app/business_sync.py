@@ -43,6 +43,8 @@ def process_one():
         rows=conn.execute(select(store.records.c.payload,store.records.c.shop).where(store.records.c.kind=='order_poll').with_for_update(skip_locked=True)).all()
         for payload, workspace in rows:
             config=json.loads(payload)
+            from app.order_financial_summary import active as summary_active
+            if summary_active(workspace, config['shop_id']): continue
             if config['enabled'] and config.get('next_at',0)<=now and config.get('lease_until',0)<=now:
                 # A fixed maximum read duration plus lease prevents overlapping pollers.
                 config['lease_until']=now+600

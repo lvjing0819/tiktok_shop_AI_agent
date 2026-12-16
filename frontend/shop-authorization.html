@@ -1,0 +1,77 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>A-Brain · 店铺授权</title><link rel="stylesheet" href="/src/navigation.css"><style>body{margin:0;background:var(--ab-bg)}a{text-decoration:none}#shop-auth-preview{min-height:100vh!important;border-radius:0!important}#shop-auth-preview .overlay{position:fixed!important;z-index:100!important;padding-top:80px!important}#shop-auth-preview .modal{max-height:calc(100dvh - 48px)!important}#shop-auth-preview .country-head .sub{margin-right:auto}</style><header class="topbar">
+      <div class="topbar-inner">
+        <div class="brand-box">
+          <button type="button" class="brand-btn magnetic" data-strength="0.22">
+            <svg width="20" height="20" viewBox="0 0 28 28" fill="none">
+              <path
+                d="M13.2 3.5L4.5 23.5H8.8L10.7 18.8H17.3L19.2 23.5H23.5L14.8 3.5H13.2ZM12.1 15.2L14 10.2L15.9 15.2H12.1Z"
+                fill="currentColor"
+              />
+            </svg>
+            <span>A-Brain</span>
+          </button>
+          <span class="brand-divider"></span>
+          <span class="brand-sub">Agent Hub</span>
+        </div>
+
+        <nav class="nav-switcher neu-well" aria-label="主视图切换">
+          <button type="button" id="navHubBtn" class="nav-tab">
+            <span>对话中心</span>
+          </button>
+          <button type="button" id="navDashBtn" class="nav-tab">
+            <span>数据看板</span>
+            <span
+              style="
+                width: 6px;
+                height: 6px;
+                border-radius: 999px;
+                background: #22d3ee;
+              "
+            ></span>
+          </button>
+        </nav>
+
+        <div class="header-actions">
+          <a class="exit-btn" href="/?view=operations">任务中心</a
+          ><button id="historyBtn" class="exit-btn" type="button">
+            会话记录
+          </button>
+          <button
+            type="button"
+            title="清除本机访问令牌并返回设置"
+            id="clearAccessBtn"
+            class="exit-btn magnetic"
+            data-strength="0.25"
+          >
+            锁定
+          </button>
+          <a href="/shop-authorization.html" class="nav-tab" aria-current="page">店铺授权</a>
+          <button
+            type="button"
+            id="settingsBtn"
+            class="avatar-btn neu-btn magnetic"
+            data-strength="0.3"
+            aria-label="连接与设置"
+          >
+            <svg
+              width="16"
+              height="16"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2"
+            >
+              <path d="M20 21a8 8 0 0 0-16 0" />
+              <circle cx="12" cy="7" r="4" />
+            </svg>
+          </button>
+        </div>
+      </div>
+    </header><div id="shop-auth-preview">
+<style>
+#shop-auth-preview{font:14px -apple-system,BlinkMacSystemFont,'PingFang SC',sans-serif;color:var(--ab-text);background:var(--ab-bg);border-radius:16px;position:relative;overflow:hidden;min-height:690px;--line:var(--ab-line);--dim:var(--ab-muted);--mint:var(--ab-accent)}#shop-auth-preview *{box-sizing:border-box}#shop-auth-preview header{padding:22px 28px;border-bottom:1px solid var(--line);display:flex;gap:28px;align-items:center}#shop-auth-preview .brand{font-size:20px;letter-spacing:-1px;font-weight:700}#shop-auth-preview .nav{color:var(--dim)}#shop-auth-preview .nav.active{color:var(--mint)}#shop-auth-preview main{padding:32px}#shop-auth-preview h1{font-size:26px;margin:0 0 10px}#shop-auth-preview h2{font-size:15px;margin:28px 0 14px}#shop-auth-preview p{color:var(--dim);line-height:1.7;margin:6px 0 18px}#shop-auth-preview .top,#shop-auth-preview .row{display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap}#shop-auth-preview button{font:inherit;color:#dce1e9;background:var(--ab-surface-raised);border:1px solid #343a46;padding:9px 14px;border-radius:9px;cursor:pointer}#shop-auth-preview button.primary{background:var(--ab-accent);color:var(--ab-accent-ink);border-color:var(--ab-accent);font-weight:600}#shop-auth-preview button.link{background:none;border:0;color:var(--mint);padding:5px}#shop-auth-preview .country{border:1px solid var(--line);background:var(--ab-surface);border-radius:13px;margin-bottom:14px}#shop-auth-preview .country-head{padding:18px 20px;display:flex;align-items:center;gap:12px}#shop-auth-preview .flag{font-size:24px}#shop-auth-preview .sub{font-size:12px;color:var(--dim)}#shop-auth-preview .status{color:#7ce6bb;font-size:12px;background:#12352d;padding:5px 9px;border-radius:20px}#shop-auth-preview .shops{padding:0 20px 8px}#shop-auth-preview .shop{border-top:1px solid var(--line);padding:16px 0;display:flex;gap:14px;align-items:center}#shop-auth-preview .shop-icon{width:36px;height:36px;border-radius:9px;background:#222936;display:grid;place-items:center;color:#b9c3d2}#shop-auth-preview .push{margin-left:auto}#shop-auth-preview .pending{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}#shop-auth-preview .market{display:flex;align-items:center;gap:10px;border:1px dashed #343a46;padding:18px;border-radius:12px}#shop-auth-preview .foot{margin-top:24px;color:#8c96a6;font-size:12px}#shop-auth-preview .overlay{position:absolute;inset:0;background:#03050bc9;display:flex;align-items:flex-start;justify-content:center;padding:24px 16px;z-index:5;overflow-y:auto;max-height:100vh}#shop-auth-preview [hidden]{display:none!important}#shop-auth-preview .modal{background:var(--ab-surface);border:1px solid #353d4a;border-radius:18px;width:520px;max-width:100%;max-height:calc(100vh - 80px);overflow-y:auto;overscroll-behavior:contain;padding:26px;box-shadow:0 24px 80px #0009}#shop-auth-preview .modal h2{font-size:21px;margin:0}#shop-auth-preview label{display:block;font-size:13px;color:#dce2eb;margin:18px 0 8px}#shop-auth-preview select,#shop-auth-preview input{width:100%;background:var(--ab-bg);border:1px solid #3a4352;color:var(--ab-text);padding:11px 12px;border-radius:8px;font:inherit}#shop-auth-preview .hint{font-size:12px;color:var(--dim);margin-top:8px;line-height:1.6}#shop-auth-preview .application{margin-top:18px;padding:16px;background:var(--ab-surface-raised);border-radius:10px}#shop-auth-preview .actions{display:flex;justify-content:flex-end;gap:10px;margin-top:24px}#shop-auth-preview .steps{font-size:12px;color:#8cd9ce;margin:18px 0}#shop-auth-preview .demo{font-size:11px;color:#c6af81;border:1px solid #55482f;border-radius:6px;padding:3px 7px}#shop-auth-preview .success{text-align:center;padding:24px 0}#shop-auth-preview .success-mark{font-size:38px;color:var(--mint);margin-bottom:16px}@media(max-width:600px){#shop-auth-preview main{padding:22px 16px}#shop-auth-preview header{padding:18px 16px;gap:16px;flex-wrap:wrap}#shop-auth-preview .pending{grid-template-columns:1fr}#shop-auth-preview .overlay{padding:18px 10px}#shop-auth-preview .modal{padding:20px}#shop-auth-preview .shop{flex-wrap:wrap}}
+</style>
+
+<main><div class="top"><div><h1>店铺授权</h1><p>按国家管理店铺连接，让 Agent 访问对应店铺。</p></div><button class="primary" data-add="墨西哥">＋ 新增授权</button></div><h2>已授权国家 / 地区 <span class="sub" id="country-count">1</span></h2><div id="connected"></div><h2>未授权国家 / 地区</h2><div class="pending" id="pending"><div class="market" id="mx-market"><span class="flag">🇲🇽</span><div>墨西哥<div class="sub">MX · 未授权</div></div><button class="link push" data-add="墨西哥">授权 →</button></div><div class="market"><span class="flag">🇺🇸</span><div>美国<div class="sub">US · 未授权</div></div><button class="link push" data-add="美国">授权 →</button></div><div class="market"><span class="flag">🇬🇧</span><div>英国<div class="sub">GB · 未授权</div></div><button class="link push" data-add="英国">授权 →</button></div><div class="market"><span class="flag">🇪🇺</span><div>欧盟<div class="sub">EU · 未授权</div></div><button class="link push" data-add="欧盟">授权 →</button></div><div class="market"><span class="flag">🇰🇷</span><div>韩国<div class="sub">KR · 未授权</div></div><button class="link push" data-add="韩国">授权 →</button></div><div class="market"><span class="flag">🇯🇵</span><div>日本<div class="sub">JP · 未授权</div></div><button class="link push" data-add="日本">授权 →</button></div><div class="market"><span class="flag">🇹🇭</span><div>泰国<div class="sub">TH · 未授权</div></div><button class="link push" data-add="泰国">授权 →</button></div><div class="market"><span class="flag">🇸🇦</span><div>沙特<div class="sub">SA · 未授权</div></div><button class="link push" data-add="沙特">授权 →</button></div><div class="market"><span class="flag">🇦🇺</span><div>澳大利亚<div class="sub">AU · 未授权</div></div><button class="link push" data-add="澳大利亚">授权 →</button></div><div class="market"><span class="flag">🇨🇦</span><div>加拿大<div class="sub">CA · 未授权</div></div><button class="link push" data-add="加拿大">授权 →</button></div><div class="market"><span class="flag">🇹🇷</span><div>土耳其<div class="sub">TR · 未授权</div></div><button class="link push" data-add="土耳其">授权 →</button></div></div><div class="foot">国家 / 地区是管理入口；可授权范围以平台和应用权限为准。欧盟下的店铺按实际国家展示。</div><div id="notice" aria-live="polite" class="hint"></div></main>
+<div class="overlay" id="overlay" hidden><section class="modal" role="dialog" aria-modal="true" aria-labelledby="auth-title"><div class="row"><h2 id="auth-title">新增店铺授权</h2><button id="close" aria-label="关闭">×</button></div><div id="form-view"><div class="steps">选择国家与应用 → TikTok 卖家授权 → 确认店铺</div><label for="country">店铺所在国家 / 地区</label><select id="country"><option value="MX">墨西哥</option><option value="MY">马来西亚</option><option value="US">美国</option><option value="GB">英国</option><option value="EU">欧盟</option><option value="KR">韩国</option><option value="JP">日本</option><option value="TH">泰国</option><option value="SA">沙特</option><option value="AU">澳大利亚</option><option value="CA">加拿大</option><option value="TR">土耳其</option></select><label for="application">使用的应用</label><select id="application"><option value="existing">复用项目应用（推荐）</option><option value="custom">使用其他应用</option></select><div id="existing" class="application"><strong>项目 TikTok Shop 应用</strong><div class="hint">沿用项目配置，无需重复填写 App Key 或 App Secret。新增连接后保留已有店铺。</div></div><div id="custom" hidden><label for="key">App Key</label><input id="key" placeholder="Partner Center 中的 App Key" autocomplete="off"><label for="secret">App Secret</label><input id="secret" type="password" placeholder="Partner Center 中的 App Secret" autocomplete="off"><label for="service">官方卖家授权链接</label><input id="service" placeholder="从 Partner Center 复制授权链接"><div class="hint">请填写该应用在 Partner Center 中登记的回调地址。</div></div><div id="redirect-field" hidden><label for="redirect">已登记的 HTTPS 回调地址</label><input id="redirect" placeholder="https://你的域名/api/tiktokshop/callback/mx"></div><label for="note">连接备注（选填）</label><input id="note" placeholder="例如：墨西哥新店"><div class="hint">点击后前往 TikTok，使用该店铺的卖家账号登录并确认权限。无需填写卖家密码或手动粘贴 Token。</div><p id="form-error" role="alert" style="color:#fda4af;white-space:pre-line"></p><div class="actions"><button id="cancel">取消</button><button class="primary" id="authorize">前往 TikTok 授权 ↗</button></div></div><div id="waiting-view" hidden><h2>等待 TikTok 授权</h2><p>请在新窗口登录对应店铺的卖家账号并确认授权。</p><p id="waiting-status" role="status"></p><button id="check-auth" class="primary">我已完成，检查连接</button><details><summary>已完成授权，但本机没有收到回调？</summary><label for="callback-url">授权完成后的完整回调地址</label><input id="callback-url" autocomplete="off" placeholder="粘贴带 code 和 state 的完整回调地址，仅提交给本机"><button id="submit-callback">提交验证</button></details></div><div id="confirm-view" hidden><div class="steps">选择国家与应用 → TikTok 卖家授权 → 确认店铺</div><p>TikTok 已返回以下实际授权店铺，请确认添加。</p><div class="application"><strong id="result-name"></strong><div class="hint" id="result-country"></div><div class="hint">实际可访问数据以应用权限及平台校验为准</div></div><div class="actions"><button id="back">返回</button><button class="primary" id="confirm">确认添加</button></div></div><div id="done-view" class="success" hidden><div class="success-mark">✓</div><h2>店铺已添加</h2><p>国家分组和店铺列表已更新。订单和财务首次同步已安排，请到数据看板查看进度。</p><button class="primary" id="done">返回授权管理</button></div></section></div>
+<script type="module" src="/src/shopAuthorization.js"></script></div></html>

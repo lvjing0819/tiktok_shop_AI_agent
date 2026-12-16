@@ -1,5 +1,7 @@
 """TikTok Shop seller OAuth and a deliberately restricted read-only API client."""
 
+from contextvars import ContextVar
+from contextlib import contextmanager
 import asyncio
 import hashlib
 import hmac
@@ -60,9 +62,35 @@ for logger in ("uvicorn.access", "httpx", "httpcore"):
     logging.getLogger(logger).addFilter(HideShopSecrets())
 
 
-def config(oauth=False):
-    app_key = os.getenv("SHOP_APP_KEY", "").strip()
-    app_secret = os.getenv("SHOP_APP_SECRET", "").strip()
+_selection = ContextVar("shop_connection_selection", default=None)
+# Optional caller-owned transport. Finance CLI uses one isolated connection pool
+# per shop; all signing, permission checks and response validation remain here.
+request_client = ContextVar("shop_request_client", default=None)
+
+
+def connection_key(workspace):
+    selected = _selection.get()
+    if selected and selected[0] == workspace:
+        return "shop-grant:" + hashlib.sha256(workspace.encode()).hexdigest()[:24] + ":" + selected[1]
+    return "shop:" + workspace
+
+
+@contextmanager
+def using_connection(workspace, connection_id, cfg=None):
+    token = _selection.set((workspace, connection_id, cfg))
+    try:
+        yield
+    finally:
+        _selection.reset(token)
+
+
+def config(oauth=False, values=None):
+    selected = _selection.get()
+    if values is None and selected and selected[2] is not None:
+        return dict(selected[2])
+    get = (lambda key, default="": values.get(key, default)) if values is not None else os.getenv
+    app_key = get("SHOP_APP_KEY", "").strip()
+    app_secret = get("SHOP_APP_SECRET", "").strip()
     if not app_key or not app_secret:
         raise ShopError("请在本机 .env 填写 SHOP_APP_KEY 和 SHOP_APP_SECRET")
     binding = hashlib.sha256(
@@ -76,9 +104,9 @@ def config(oauth=False):
     }
     if not oauth:
         return cfg
-    copied = os.getenv("SHOP_AUTHORIZATION_URL", "").strip()
-    service_id = os.getenv("SHOP_SERVICE_ID", "").strip()
-    region = os.getenv("SHOP_AUTH_REGION", "ROW").strip().upper()
+    copied = get("SHOP_AUTHORIZATION_URL", "").strip()
+    service_id = get("SHOP_SERVICE_ID", "").strip()
+    region = get("SHOP_AUTH_REGION", "ROW").strip().upper()
     if region not in ("US", "ROW"):
         raise ShopError("SHOP_AUTH_REGION 仅支持 US 或 ROW")
     host = "services.us.tiktokshop.com" if region == "US" else "services.tiktokshop.com"
@@ -111,7 +139,7 @@ def config(oauth=False):
         service_id, host = link_id, parsed.hostname
     if not re.fullmatch(r"[0-9]{1,40}", service_id):
         raise ShopError("新授权需要 SHOP_AUTHORIZATION_URL 或 SHOP_SERVICE_ID")
-    redirect = os.getenv("SHOP_OAUTH_REDIRECT_URI", "").strip()
+    redirect = get("SHOP_OAUTH_REDIRECT_URI", "").strip()
     try:
         parsed = urlsplit(redirect)
     except ValueError:
@@ -122,10 +150,10 @@ def config(oauth=False):
         or parsed.username
         or parsed.query
         or parsed.fragment
-        or parsed.path not in CALLBACK_PATHS
+        or not (parsed.path in CALLBACK_PATHS or re.fullmatch(r"/api/tiktokshop/callback/[a-z]{2}", parsed.path))
     ):
         raise ShopError(
-            "SHOP_OAUTH_REDIRECT_URI 须为已注册的 HTTPS 回调，路径为 /api/tiktokshop/callback"
+            "回调地址须为该应用已登记的 HTTPS 地址，路径支持 /api/tiktokshop/callback 或 /api/tiktokshop/callback/mx 等两位国家后缀"
         )
     cfg.update(
         service_id=service_id,
@@ -163,14 +191,14 @@ def unseal(value, cfg):
 
 
 def connection(shop, conn=None):
-    return store.get("shop:" + shop, "shop_connection", shop, conn)
+    return store.get(connection_key(shop), "shop_connection", shop, conn)
 
 
 def locked(conn, shop, generation, cfg):
     conn.execute(
         select(store.records.c.id)
         .where(
-            store.records.c.id == "shop:" + shop,
+            store.records.c.id == connection_key(shop),
             store.records.c.kind == "shop_connection",
             store.records.c.shop == shop,
         )
@@ -247,7 +275,7 @@ def begin(shop):
             conn,
             "shop_connection",
             {
-                "id": "shop:" + shop,
+                "id": connection_key(shop),
                 "generation": generation,
                 "binding": cfg["binding"],
                 "status": "connecting",
@@ -304,18 +332,24 @@ async def _request_json(url, *, params, headers=None, method="GET", content=None
     # URLs are fixed by the adapter, never supplied by a model or API caller.
     execution_context.remote_call(urlsplit(url).path)
     try:
-        async with httpx.AsyncClient(timeout=30, follow_redirects=False) as client:
-            response = await client.request(
+        shared = request_client.get()
+        if shared is None:
+            async with httpx.AsyncClient(timeout=30, follow_redirects=False) as client:
+                response = await client.request(
+                    method, url, params=params, headers=headers, content=content
+                )
+        else:
+            response = await shared.request(
                 method, url, params=params, headers=headers, content=content
             )
-            if response.status_code != 200:
-                raise failures.attach(ShopError(
-                    f"TikTok Shop 服务返回 HTTP {response.status_code}，请核对网络、应用和授权"
-                ), failures.http_code(response.status_code), status=response.status_code,
-                    delay=failures.retry_after(response.headers.get('Retry-After')))
-            if len(response.content) > 2_000_000:
-                raise failures.attach(ShopError("TikTok Shop 返回数据过大"), 'OUTPUT_LIMIT')
-            value = response.json()
+        if response.status_code != 200:
+            raise failures.attach(ShopError(
+                f"TikTok Shop 服务返回 HTTP {response.status_code}，请核对网络、应用和授权"
+            ), failures.http_code(response.status_code), status=response.status_code,
+                delay=failures.retry_after(response.headers.get('Retry-After')))
+        if len(response.content) > 2_000_000:
+            raise failures.attach(ShopError("TikTok Shop 返回数据过大"), 'OUTPUT_LIMIT')
+        value = response.json()
     except httpx.HTTPError as exc:
         # Never reflect HTTP exceptions: token APIs put app_secret in the URL.
         raise failures.attach(ShopError("TikTok Shop 网络请求失败"), failures.exception_data(exc)['code']) from None
@@ -391,7 +425,7 @@ def store_tokens(conn, shop, item, cfg, tokens, shops=None):
     store.put(conn, "shop_connection", item, shop)
 
 
-async def callback(state, code=None, denied=False):
+async def _callback_single(state, code=None, denied=False):
     cfg = config(oauth=True)
     state_hash = hashlib.sha256(state.encode()).hexdigest()
     with store.db(write=True) as conn:
@@ -447,7 +481,7 @@ async def callback(state, code=None, denied=False):
         mark_error(shop, generation, cfg, str(exc), "error")
         raise
     # Only a successful signed shops request establishes a verified connection.
-    return await shops(shop)
+    return await _shops_single(shop)
 
 
 def mark_error(shop, generation, cfg, message, state=None):
@@ -555,7 +589,7 @@ async def access(shop, cfg, force=False):
         await asyncio.sleep(0.2)
 
 
-async def shops(shop):
+async def _shops_single(shop):
     cfg = config()
     for attempt in range(2):
         tokens, generation = await access(shop, cfg, force=bool(attempt))
@@ -622,7 +656,7 @@ def disconnect(shop):
             conn,
             "shop_connection",
             {
-                "id": "shop:" + shop,
+                "id": connection_key(shop),
                 "generation": str(uuid4()),
                 "binding": config()["binding"],
                 "status": "disconnected",
@@ -637,7 +671,8 @@ def disconnect(shop):
             )
         ).all()
         for key, value in rows:
-            if json.loads(value).get("target_shop") == shop:
+            if (json.loads(value).get("target_shop") == shop
+                    and json.loads(value).get("connection_id") == (_selection.get()[1] if _selection.get() else None)):
                 conn.execute(
                     delete(store.records).where(
                         store.records.c.id == key,
@@ -722,7 +757,7 @@ async def import_existing(shop):
         if (current["generation"] if current else None) != original_generation:
             raise ShopError("导入期间 Shop 连接已变化，未覆盖新连接")
         item = {
-            "id": "shop:" + shop,
+            "id": connection_key(shop),
             "generation": str(uuid4()),
             "binding": cfg["binding"],
             "status": "connected",
@@ -744,3 +779,18 @@ async def import_existing(shop):
         ],
         "expiry_known": candidate["access_token_expire_in"] is not None,
     }
+
+
+async def callback(state, code=None, denied=False):
+    from app import shop_connections
+    pending = store.get(hashlib.sha256(state.encode()).hexdigest(), "shop_oauth_state", "_oauth")
+    if pending and pending.get("connection_id"):
+        return await shop_connections.complete(pending, state, code, denied)
+    return await _callback_single(state, code, denied)
+
+
+async def shops(workspace):
+    if _selection.get() is not None:
+        return await _shops_single(workspace)
+    from app.shop_connections import discover
+    return await discover(workspace)

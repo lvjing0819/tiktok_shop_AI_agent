@@ -15,3 +15,6 @@ dist/
 audit-reports/
 
 .audit-integrity/
+
+# Local jobs, platform receipts and encrypted runtime records are not source.
+work/

@@ -15,6 +15,7 @@ def database(tmp_path,monkeypatch):
 
 
 def snapshot(window,source,data,complete=True):
+    if source in ("finance","performance","videos"):data={**data,"date_basis":"order_created_date_local_v2","cohort_order_count":len({r.get("order_id") for r in data.get("rows",[])})}
     store.save({'id':s.key('default','1',source,window.start_date,window.end_date),'shop_id':'1','source':source,
                 'start_date':str(window.start_date),'end_date':str(window.end_date),'complete':complete,
                 'retrieved_at':time.time(),'evidence':[],'data':data},'analytics_source')
@@ -89,6 +90,7 @@ def test_new_sku_known_empty_period_is_zero_but_missing_year_is_unknown():
 
 def test_creator_base_definition_uses_creation_period_and_does_not_call_it_commission():
     for window,amount in [(W,'100'),(W.previous(),'50'),(W.year_ago(),'25')]:
+        snapshot(window,'orders',{'rows':[{'id':'a','line_items':[]}]})
         snapshot(window,'affiliate',{'rows':[{'id':'a','skus':[{'creator_username':'creator','quantity':1,'settlement_status':'SETTLED','actual_commission_base':{'amount':amount,'currency':'MYR'},'actual_paid_commission':{},'actual_paid_shop_ads_commission':{}}]}]})
     r=a.report('default',W)['shops'][0]['comparisons']
     assert r['creator|creator|actual_base']['previous']['change']==100

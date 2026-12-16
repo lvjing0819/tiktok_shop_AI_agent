@@ -290,6 +290,12 @@ export function initializeHub({ json, resizeCharts }) {
       $("historyList").textContent = e.message;
     }
   };
+  if (new URLSearchParams(location.search).get("history") === "1") {
+    $("historyBtn").click();
+    const historyUrl = new URL(location.href);
+    historyUrl.searchParams.delete("history");
+    history.replaceState(null, "", historyUrl);
+  }
   $("closeHistoryBtn").onclick = () => $("historyDialog").close();
   $("newHubChatBtn").onclick = () => {
     if (pending.has(selected)) {

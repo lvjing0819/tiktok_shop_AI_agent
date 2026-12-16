@@ -14,6 +14,7 @@ import {
 } from "./ui";
 import { OrderChart } from "./Charts";
 import PricingPanel from "./PricingPanel";
+import {SyncSection,SyncOutcome,SyncFieldProvider} from "./SyncUI";
 import { MetricScope, MetricHelp } from "./MetricGuide";
 type Warehouse = { id: string; name: string; country: string; kind: string };
 type Product = { id: string; name: string; facts: string };
@@ -365,10 +366,8 @@ export default function BusinessPanel({
           )}
         </div>
       </div>
-      {data?.sync_alerts?.map((alert: any) => <div className="toast error" role="alert" key={alert.id}>
-        <Icon name="alert"/><span><strong>同步告警 · {shops.find(s => s.id === alert.shop_id)?.name || alert.shop_id}</strong><br/>{alert.message}<br/><small>已保留上次成功数据；完整同步成功后自动解除。</small></span>
-      </div>)}
-      {error && (
+      {data?.sync_alerts?.map((alert:any)=><SyncOutcome key={alert.id} title={'同步告警 · '+(shops.find(s=>s.id===alert.shop_id)?.name||alert.shop_id)} tone="warning"><p>{alert.message}</p><p className="field-hint">已保留上次成功数据；完整同步成功后自动解除。</p><button className="secondary" onClick={()=>onNavigate('notifications')}>查看通知与处理结果</button></SyncOutcome>)}
+      {error && drawer!=="sync" && (
         <div className="toast error" role="alert">
           <Icon name="alert" />
           <span>{error.replace(/^Error: /, "")}</span>
@@ -381,7 +380,7 @@ export default function BusinessPanel({
           </button>
         </div>
       )}
-      {notice && (
+      {notice && drawer!=="sync" && (
         <div className="toast success" role="status">
           <Icon name="check" />
           {notice}
@@ -1309,16 +1308,8 @@ export default function BusinessPanel({
           }
           onClose={() => setDrawer("")}
         >
-          {error && (
-            <div className="toast error" role="alert">
-              {error.replace(/^Error: /, "")}
-            </div>
-          )}
-          {notice && (
-            <div className="toast success" role="status">
-              {notice}
-            </div>
-          )}
+          {error && (drawer === "sync"?<SyncOutcome tone="warning" title="同步操作未完成"><p>{error.replace(/^Error: /, "")}</p></SyncOutcome>:<div className="toast error" role="alert">{error.replace(/^Error: /, "")}</div>)}
+          {notice && (drawer === "sync"?<SyncOutcome title="执行结果"><p>{notice}</p></SyncOutcome>:<div className="toast success" role="status">{notice}</div>)}
           {drawer === "catalog" && (
             <>
               <section className="drawer-section">
@@ -1672,9 +1663,9 @@ export default function BusinessPanel({
             </form>
           )}
           {drawer === "sync" && (
-            <>
-              <section className="drawer-section">
-                <h3>按日期同步</h3>
+            <SyncFieldProvider api={api}><div className="sync-manager">
+              <div className="database-resolution-actions"><button className="secondary" onClick={()=>{setDrawer("");onNavigate("notifications");}}>查看通知与处理结果</button></div>
+              <SyncSection title="按日期同步">
                 <form
                   onSubmit={(e) => {
                     e.preventDefault();
@@ -1744,9 +1735,8 @@ export default function BusinessPanel({
                     重新读取授权店铺
                   </button>
                 )}
-              </section>
-              <section className="drawer-section">
-                <h3>定时同步</h3>
+              </SyncSection>
+              <SyncSection title="定时同步">
                 <p className="field-hint">
                   后台运行期间按间隔轮询。更早的订单需要按日期补充同步。
                 </p>
@@ -1820,7 +1810,7 @@ export default function BusinessPanel({
                         最后尝试 {formatTime(p.last_attempt_at, true)}
                       </small>
                       {p.last_error && (
-                        <small className="danger">{p.last_error}</small>
+                        <SyncOutcome tone="warning" title="同步未完成"><p>{p.last_error}</p></SyncOutcome>
                       )}
                     </div>
                     <StatusBadge status={p.last_status || "pending"} />
@@ -1848,9 +1838,8 @@ export default function BusinessPanel({
                     </button>
                   </div>
                 ))}
-              </section>
-              <section className="drawer-section">
-                <h3>最近同步范围</h3>
+              </SyncSection>
+              <SyncSection title="最近同步范围">
                 {syncs.length ? (
                   syncs.map((s) => (
                     <div className="sync-setting-row" key={s.id}>
@@ -1871,8 +1860,8 @@ export default function BusinessPanel({
                 ) : (
                   <p className="field-hint">暂无同步记录</p>
                 )}
-              </section>
-            </>
+              </SyncSection>
+            </div></SyncFieldProvider>
           )}
         </Drawer>
       )}

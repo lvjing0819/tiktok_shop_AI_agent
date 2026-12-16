@@ -1,4 +1,4 @@
-from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Request
 import asyncio
 from pydantic import Field
 from typing import Annotated
@@ -97,6 +97,15 @@ def router(scope):
     @r.post('/api/operations/{key}/start',status_code=202)
     def start(key:str,body:Revision,workspace=Depends(scope)):
         try:return harness.start(workspace,key,body.revision,body.state_version)
+        except LookupError as e:raise HTTPException(404,str(e))
+        except ExecutionError as e:raise HTTPException(409,str(e))
+    @r.post('/api/operations/{key}/completion-review',status_code=202)
+    def completion_review(key:str,body:Revision,background:BackgroundTasks,workspace=Depends(scope)):
+        from app import manual_reviews
+        try:
+            run,job_id=manual_reviews.enqueue(workspace,key,body.revision,body.state_version)
+            background.add_task(manual_reviews.process,workspace,job_id)
+            return {k:v for k,v in run.items() if k!='lease_owner'}
         except LookupError as e:raise HTTPException(404,str(e))
         except ExecutionError as e:raise HTTPException(409,str(e))
     @r.put('/api/operations/{key}/plan')

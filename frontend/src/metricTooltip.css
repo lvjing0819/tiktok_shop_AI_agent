@@ -1,0 +1,4 @@
+@import "./theme.css";
+.metric-help-icon{cursor:default!important}
+.metric-tooltip{position:fixed;z-index:2147483647;box-sizing:border-box;width:max-content;max-width:min(260px,calc(100vw - 16px));padding:9px 12px;border:1px solid var(--ab-line-strong);border-radius:8px;background:var(--ab-surface-raised);color:var(--ab-text);box-shadow:0 4px 16px #0002;font:400 12px/1.6 -apple-system,BlinkMacSystemFont,"PingFang SC",sans-serif;white-space:normal;overflow-wrap:anywhere;pointer-events:none;text-align:left;letter-spacing:normal}
+.dark .metric-tooltip{background:var(--ab-surface-raised);border-color:var(--ab-line-strong);color:var(--ab-text);box-shadow:0 4px 16px #0005}

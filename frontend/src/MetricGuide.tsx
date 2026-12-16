@@ -1,4 +1,5 @@
 import { createContext, useContext } from "react";
+import { conciseMetricHelp } from "./metricDisplay";
 import catalog from "../../app/metric_definitions.json";
 
 type Delta = {status:string;reason?:string;change?:number|null;unit?:string;current?:string|null;baseline?:string|null;baseline_day?:string;baseline_recorded_at?:number|null};
@@ -20,10 +21,11 @@ export function MetricHelp({id,label,comparison,showComparison=true}:{id?:string
   const scope=useContext(MetricScope);const key=id || aliases[label || ''];const d=definitions[key];
   if(!d)return null;
   const value=comparison || scope.comparisons?.[key];
-  return <div className="metric-annotation"><details className="metric-definition"><summary aria-label={'查看'+d.label+'统计口径'}>口径 ⓘ</summary><div className="metric-definition-body"><strong>{d.label}</strong><p>{d.formula}</p><p>{d.date_basis}</p>{!key.startsWith("inventory.") && !key.startsWith("operations.") && scope.context?.window && <p>本期：{scope.context.window.start_date} — {scope.context.window.end_date}<br/>环比：{scope.context.previous_window?.start_date} — {scope.context.previous_window?.end_date}<br/>同比：{scope.context.year_ago_window?.start_date} — {scope.context.year_ago_window?.end_date}</p>}<p>{d.limitations}</p></div></details>{showComparison && <DeltaPair comparison={value || (d.comparison==='none'?{previous:{status:'not_applicable',reason:d.limitations},year_ago:{status:'not_applicable',reason:d.limitations}}:undefined)}/>}</div>;
+  return <div className="metric-annotation"><button type="button" className="metric-help-icon" data-metric-help={d.label+'：'+conciseMetricHelp(key,d)} aria-label={d.label+'：'+conciseMetricHelp(key,d)}>!</button>{showComparison && <DeltaPair comparison={value || (d.comparison==='none'?{previous:{status:'not_applicable',reason:d.limitations},year_ago:{status:'not_applicable',reason:d.limitations}}:undefined)}/>}</div>;
 }
 
 export function PageMetricGuide({page}:{page:string}) {
   const guide=(catalog.pages as Record<string,{title:string;text:string}>)[page];
-  return guide?<details className="page-metric-guide"><summary>{guide.title} ⓘ</summary><p>{guide.text}</p><p>环比为前一等长周期，同比为去年同期；百分比=(本期−基期)÷|基期|。比例比较显示百分点；费用和负净结算额按绝对金额规模比较，正负变号单列。未知不补0，基期为0时不计算增长率。库存比较前一日及去年同日的最后已留存快照。</p></details>:null;
+  const text=guide?.text.length>140?guide.text.slice(0,137)+'…':guide?.text;
+  return guide?<span className="page-metric-guide">{guide.title} <button type="button" className="metric-help-icon" data-metric-help={text} aria-label={text}>!</button></span>:null;
 }

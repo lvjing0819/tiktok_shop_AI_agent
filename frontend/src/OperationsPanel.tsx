@@ -1,3 +1,4 @@
+import CompletionReview, { ReviewBadge } from './CompletionReview';
 import AuditTrail from './AuditTrail';
 import CodeAuthorization, { hasCodeGrant } from './CodeAuthorization';
 import { TaskFileList, uploadTaskFiles } from './TaskFiles';
@@ -112,7 +113,7 @@ export default function OperationsPanel({
         "failed",
         "budget_exceeded",
       ].includes(r.status),
-    running = (r: Run) => ["running", "queued"].includes(r.status);
+    running = (r: Run) => ["running", "queued", "reviewing", "waiting_result"].includes(r.status);
   const filtered = runs.filter(
     (r) =>
       (filter === "all" ||
@@ -140,24 +141,16 @@ export default function OperationsPanel({
         </button>
       </div>
       {resourceAlerts.filter(item=>item.active).slice(0,5).map(item=><p className="error" role="alert" key={item.id}>执行环境告警：{item.message}</p>)}
-      <div className="task-summary-strip">
-        <div>
-          <span className="summary-dot blue" />
-          <strong>{runs.filter(running).length}</strong>
-          <span>正在执行</span><MetricHelp id="operations.running"/>
-        </div>
-        <div>
-          <span className="summary-dot amber" />
-          <strong>{runs.filter(waiting).length}</strong>
-          <span>需要关注</span><MetricHelp id="operations.backlog"/>
-        </div>
-        <div>
-          <span className="summary-dot green" />
-          <strong>{runs.filter((r) => r.status === "completed").length}</strong>
-          <span>已完成</span><MetricHelp id="operations.completed"/>
-        </div>
-        <span className="task-summary-note">任务状态自动更新</span>
-      </div>
+      <section className="task-summary-grid" aria-label="任务状态概览">
+        {[
+          {name:'正在执行', count:runs.filter(running).length, tone:'blue', note:'运行、排队或等待后台结果', metric:'operations.running'},
+          {name:'需要关注', count:runs.filter(waiting).length, tone:'amber', note:'等待补充、审批或处理', metric:'operations.backlog'},
+          {name:'已完成', count:runs.filter(r => r.status==='completed').length, tone:'green', note:'已结束并保存交付结果', metric:'operations.completed'},
+        ].map(item => <div className="task-summary-card" key={item.metric}>
+          <div className={'task-stat-label '+item.tone}><span className="summary-dot"/>{item.name}<MetricHelp id={item.metric} showComparison={false}/></div>
+          <strong>{item.count}</strong><small>{item.note}</small>
+        </div>)}
+      </section>
       {error && !active && !creating && (
         <div className="toast error" role="alert">
           {error.replace(/^Error: /, "")}
@@ -203,6 +196,7 @@ export default function OperationsPanel({
                   <th>参与团队</th>
                   <th>执行进度</th>
                   <th>状态</th>
+                  <th>审核结果</th>
                   <th>创建时间</th>
                   <th />
                 </tr>
@@ -258,6 +252,7 @@ export default function OperationsPanel({
                       <td>
                         <StatusBadge status={r.status} />
                       </td>
+                      <td><ReviewBadge review={r.completion_review}/></td>
                       <td className="muted nowrap">
                         {formatTime(r.created_at, true)}
                       </td>
@@ -398,6 +393,16 @@ export default function OperationsPanel({
               {error.replace(/^Error: /, "")}
             </div>
           )}
+          <CompletionReview brief={active.review_brief} review={active.completion_review} status={active.status}
+            task={active} busy={busy} onStart={()=>act(async()=>{
+              try {
+                const updated=await api('/operations/'+active.id+'/completion-review',{revision:active.revision,state_version:active.state_version});
+                setActive(updated);
+              } catch (error) {
+                if (String(error).includes('Not Found')) throw Error('当前后端尚未加载手动审核接口，请重载 API 后再试。');
+                throw error;
+              }
+            })}/>
           <AuditTrail key={active.id} api={api} runId={active.id}/>
           <TaskFileList api={api} runId={active.id} updated={active.state_version} canDelete={["completed","failed","cancelled"].includes(active.status)}/>
           {active.plan.clarification && (
@@ -463,6 +468,7 @@ export default function OperationsPanel({
                     {state?.error && <p className="error">{state.error}</p>}
                     {result && (
                       <>
+                        {result.completion_review && <details className="step-completion-review"><summary>步骤审核 <ReviewBadge review={result.completion_review}/></summary><p>{result.completion_review.summary}</p></details>}
                         <p className="step-conclusion">
                           {result.agent_summary || result.summary}
                         </p>
@@ -653,7 +659,7 @@ export default function OperationsPanel({
             />
             <button
               className="secondary"
-              disabled={busy || active.archived || ["running", "queued", "cancelled"].includes(active.status)}
+              disabled={busy || active.archived || ["running", "queued", "reviewing", "waiting_result", "cancelled"].includes(active.status)}
               onClick={() =>
                 act(async () => {
                   const r = await api(

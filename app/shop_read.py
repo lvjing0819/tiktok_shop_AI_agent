@@ -20,7 +20,7 @@ PATHS = {
     'inventory': '/product/202309/inventory/search',
 }
 # These are market-derived defaults, not a timezone returned by TikTok.
-MARKET_ZONES = {'MY': 'Asia/Kuala_Lumpur', 'TH': 'Asia/Bangkok', 'SG': 'Asia/Singapore', 'VN': 'Asia/Ho_Chi_Minh', 'PH': 'Asia/Manila', 'GB': 'Europe/London', 'JP': 'Asia/Tokyo'}
+MARKET_ZONES = {'MY': 'Asia/Kuala_Lumpur', 'TH': 'Asia/Bangkok', 'SG': 'Asia/Singapore', 'VN': 'Asia/Ho_Chi_Minh', 'PH': 'Asia/Manila', 'GB': 'Europe/London', 'JP': 'Asia/Tokyo', 'MX': 'America/Mexico_City', 'KR': 'Asia/Seoul', 'SA': 'Asia/Riyadh', 'AU': 'Australia/Sydney', 'CA': 'America/Toronto', 'TR': 'Europe/Istanbul', 'AT':'Europe/Vienna','BE':'Europe/Brussels','BG':'Europe/Sofia','HR':'Europe/Zagreb','CY':'Asia/Nicosia','CZ':'Europe/Prague','DK':'Europe/Copenhagen','EE':'Europe/Tallinn','FI':'Europe/Helsinki','FR':'Europe/Paris','DE':'Europe/Berlin','GR':'Europe/Athens','HU':'Europe/Budapest','IE':'Europe/Dublin','IT':'Europe/Rome','LV':'Europe/Riga','LT':'Europe/Vilnius','LU':'Europe/Luxembourg','MT':'Europe/Malta','NL':'Europe/Amsterdam','PL':'Europe/Warsaw','PT':'Europe/Lisbon','RO':'Europe/Bucharest','SK':'Europe/Bratislava','SI':'Europe/Ljubljana','ES':'Europe/Madrid','SE':'Europe/Stockholm'}
 
 
 class BaseQuery(BaseModel):
@@ -102,6 +102,13 @@ def public_shop(row):
 
 
 async def post(workspace, selected, operation, body, query=None):
+    from app.shop_connections import connection_for_shop, selected as use_connection
+    identifier = connection_for_shop(workspace, selected["id"])
+    with use_connection(workspace, identifier):
+        return await _post_selected(workspace, selected, operation, body, query)
+
+
+async def _post_selected(workspace, selected, operation, body, query=None):
     """Only the three audited POST search endpoints are reachable here."""
     if operation not in PATHS:
         raise api.ShopError('未开放此 Shop 操作')

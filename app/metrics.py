@@ -74,6 +74,11 @@ def value_map(period):
     orders = period.get('orders'); finance = period.get('finance'); affiliate = period.get('affiliate'); performance = period.get('performance')
     for key in ('total', 'delivered', 'in_transit', 'cancelled', 'paid_non_cancelled'):
         put('orders.'+key, 'orders.'+key, orders.get(key) if orders else None)
+    for status in ('UNPAID','ON_HOLD','AWAITING_SHIPMENT','PARTIALLY_SHIPPING','AWAITING_COLLECTION','IN_TRANSIT','DELIVERED','COMPLETED','CANCELLED','OTHER'):
+        value=(orders or {}).get('status_counts',{}).get(status)
+        key='orders.status_'+status
+        put(key,key,value)
+        put(key+'_rate',key+'_rate',number(value)/orders['total']*100 if value is not None and orders['total'] else None)
     for key, numerator in (('delivered_rate', 'delivered'), ('cancelled_rate', 'cancelled')):
         put('orders.'+key, 'orders.'+key, number(orders[numerator])/orders['total']*100 if orders and orders['total'] else None)
     for key in ('net_settlement', 'revenue', 'fees', 'paid_statement_amount', 'transaction_net', 'statement_transaction_difference', 'statement_count', 'order_count', 'transaction_count', 'unknown_net_orders'):

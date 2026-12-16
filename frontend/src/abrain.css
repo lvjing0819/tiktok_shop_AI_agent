@@ -619,3 +619,18 @@ body.density-compact {
 
 /* Persistent sync failures remain visible independently of the refresh status. */
 .sync-alert{border:1px solid #c85a64;background:rgba(156,35,52,.14);border-radius:12px;padding:16px 18px;margin:0 0 12px;color:#ffd6d9}.sync-alert p{margin:6px 0}.sync-alert small{color:#d7b9be;line-height:1.6}
+
+/* Compact help uses immediate hover tooltips: never expands the metric layout. */
+.metric-help-icon{display:inline-flex!important;align-items:center;justify-content:center;width:15px!important;height:15px!important;min-height:0!important;padding:0!important;margin:0 4px!important;border:1px solid currentColor!important;border-radius:50%!important;background:transparent!important;color:#167b79;font:600 11px/1 system-ui!important;vertical-align:middle;cursor:default!important}
+.metric-help-icon:focus-visible{outline:2px solid #5eead4;outline-offset:3px}
+.metric-inline{display:inline-flex;align-items:flex-start;gap:5px;flex-wrap:wrap}
+.kpi-stat{display:flex;flex:1 1 0;flex-direction:column;align-items:flex-start;min-width:0;gap:5px}
+.kpi-stat-label{font:400 12px/1.5 system-ui;color:#a5afbf;white-space:nowrap}
+.kpi-stat .metric-annotation{margin:0;width:100%;max-width:none}
+.kpi-stat .metric-inline{display:flex;gap:4px;flex-wrap:nowrap}
+.kpi-stat .metric-comparisons{display:flex;flex-direction:column;gap:5px;font-size:12px}
+.kpi-stat .metric-trend{white-space:normal;line-height:1.5}
+.kpi-stat .metric-trend b{display:block;white-space:nowrap}
+#kpiDeliveredOrders::after,#kpiUnsignedOrders::after{content:' 单';font-size:12px;font-weight:400;color:#a5afbf}
+
+.metric-help-icon{color:#87c8cc}

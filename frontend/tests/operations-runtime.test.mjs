@@ -5,6 +5,13 @@ import fs from 'node:fs';
 import ts from 'typescript';
 import {JSDOM} from 'jsdom';
 const require=createRequire(import.meta.url);
+// The component imports browser JS and CSS through the shared metric helpers.
+// Transpile only our source JS; keep Node/package modules on their native loader.
+const originalJsLoader=require.extensions['.js'];
+require.extensions['.css']=()=>{};
+require.extensions['.js']=(module,filename)=>filename.includes('/frontend/src/')
+ ? module._compile(ts.transpileModule(fs.readFileSync(filename,'utf8'),{compilerOptions:{allowJs:true,module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022,esModuleInterop:true}}).outputText,filename)
+ : originalJsLoader(module,filename);
 require.extensions['.tsx']=(module,filename)=>module._compile(ts.transpileModule(fs.readFileSync(filename,'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022,jsx:ts.JsxEmit.ReactJSX,esModuleInterop:true}}).outputText,filename);
 
 async function render(t,overrides={}) {
@@ -36,6 +43,7 @@ async function render(t,overrides={}) {
   if(path.endsWith('/result'))return {summary:'Draft ready',data:{title:'Actual saved title'},evidence:[]};
   if(path.endsWith('/code-authorization'))return run={...run,state_version:run.state_version+1,code_permission:{approved:body.approved,revision:run.revision,plan_hash:run.plan_hash,actor:'owner'}};
   if(path.endsWith('/start'))return run={...run,status:'queued',state_version:run.state_version+1};
+  if(path.endsWith('/completion-review'))return run={...run,state_version:run.state_version+1,manual_review_request:{id:'review-job',status:'queued',created_at:1,updated_at:1}};
   if(path.endsWith('/resume'))return run={...run,status:'queued',state_version:10};
   if(path.endsWith('/cancel'))return run={...run,status:'cancelled',state_version:10};
   throw Error('Unexpected request '+path);
@@ -180,4 +188,58 @@ test('audit tampering is visible and prevents event display and checkpoint expor
  assert.ok(!logs.some(l=>l.path.startsWith('/audit/events?')));
  const exportButton=[...document.querySelectorAll('button')].find(b=>b.textContent.includes('导出签名检查点'));
  assert.ok(exportButton.disabled);
+});
+
+test('completion reviews show frozen goals and real findings separately from execution status',async t=>{
+ const {document}=await render(t,{
+  status:'completed',
+  review_brief:{revision:2,background:'邀请100名符合条件的达人',description:'邀请任务',hash:'brief-hash',created_at:1,criteria:[{id:'task',description:'平台确认100名不同达人邀请成功'}]},
+  completion_review:{id:'review',version:'1.0.0',verdict:'not_met',summary:'仅核实80名，未达到100名目标。',created_at:2,checks:[{criterion_id:'task',verdict:'not_met',reason:'平台详情仅确认80名，尚差20名。',evidence_refs:['s1.evidence.0']}]},
+ });
+ const section=document.querySelector('.completion-review-panel');
+ assert.match(section.textContent,/执行前审核单/);
+ assert.match(section.textContent,/邀请100名符合条件的达人/);
+ assert.match(section.textContent,/目标未完成/);
+ assert.match(section.textContent,/平台详情仅确认80名/);
+ assert.match(section.textContent,/s1.evidence.0/);
+});
+
+test('historical completed tasks do not get an invented passing review',async t=>{
+ const {document}=await render(t,{status:'completed'});
+ const section=document.querySelector('.completion-review-panel');
+ assert.match(section.textContent,/未审核/);
+ assert.match(section.textContent,/原任务与当前计划/);
+ assert.doesNotMatch(section.textContent,/审核通过/);
+});
+
+test('task status summaries omit meaningless comparisons and keep review states active',async t=>{
+ const {document}=await render(t,{status:'reviewing'});
+ const summary=document.querySelector('.task-summary-grid');
+ assert.ok(summary);
+ assert.doesNotMatch(summary.textContent,/环比|同比/);
+ assert.equal(summary.querySelector('strong').textContent,'1');
+});
+
+test('background description and goals are visible for legacy tasks without opening a disclosure',async t=>{
+ const {document}=await render(t);
+ const context=document.querySelector('.review-task-context');
+ assert.match(context.textContent,/任务背景/);
+ assert.match(context.textContent,/Prepare content/);
+ assert.match(context.textContent,/任务描述/);
+ assert.match(context.textContent,/任务目标/);
+ assert.match(context.textContent,/Copy/);
+ assert.match(context.textContent,/Draft/);
+ assert.equal(context.closest('details'),null);
+});
+
+test('manual review sends current versions without starting or resuming a business task',async t=>{
+ const {document,logs,click,refresh}=await render(t);
+ await click('开始审核');
+ assert.deepEqual(logs.find(l=>l.path.endsWith('/completion-review')).body,{revision:2,state_version:9});
+ assert.ok(!logs.some(l=>/\/(start|resume|approval)$/.test(l.path)));
+ const button=[...document.querySelectorAll('button')].find(b=>b.textContent.includes('审核中'));
+ assert.ok(button.disabled);
+ await refresh({manual_review_request:{id:'review-job',status:'completed',created_at:1,updated_at:2},completion_review:{id:'review',version:'1.0.0',verdict:'not_met',summary:'已有结果未满足目标。',checks:[],created_at:2}});
+ assert.match(document.querySelector('.completion-review-panel').textContent,/已有结果未满足目标/);
+ assert.ok([...document.querySelectorAll('button')].find(b=>b.textContent.includes('重新审核')));
 });

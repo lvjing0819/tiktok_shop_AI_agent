@@ -11,6 +11,10 @@ from app import analytics_sources as sources, store, metrics
 
 STATUS_NAMES = {'UNPAID': '未支付', 'ON_HOLD': '暂挂', 'AWAITING_SHIPMENT': '待发货', 'PARTIALLY_SHIPPING': '部分发货', 'AWAITING_COLLECTION': '待揽收', 'IN_TRANSIT': '运输中', 'DELIVERED': '已签收', 'COMPLETED': '已完成', 'CANCELLED': '已取消'}
 FEE_NAMES = {'actual_shipping_fee_amount': '实际物流运费', 'platform_commission_amount': '平台佣金', 'transaction_fee_amount': '支付交易费', 'affiliate_commission_amount': '达人标准佣金', 'affiliate_ads_commission_amount': '达人广告佣金', 'affiliate_partner_commission_amount': '联盟合作伙伴佣金', 'sst_amount': '销售与服务税 SST', 'return_shipping_fee_amount': '退货运费', 'customer_paid_shipping_fee_amount': '买家承担运费', 'shipping_fee_discount_amount': '平台物流补贴', 'sfp_service_fee_amount': '免运计划服务费', 'seller_self_shipping_service_fee_amount': '卖家自发货服务费', 'gmv_max_ad_fee_amount': 'GMV Max 平台扣费', 'bonus_cashback_service_fee_amount': '返现计划服务费', 'vn_fix_infrastructure_fee': '平台基础设施费（平台字段名）', 'affiliate_commission_deposit': '达人佣金预留', 'affiliate_commission_release': '达人佣金预留释放', 'international_leg_logistics_amount': '国际段物流费', 'vat_amount': '增值税 VAT', 'pit_amount': '个人所得税 PIT'}
+from app.order_financial_summary import FIELD_SPEC as ORDER_FEE_FIELDS
+for _fee in ORDER_FEE_FIELDS:
+    if _fee['category'] in ('fee', 'tax', 'shipping'):
+        FEE_NAMES.setdefault(_fee['path'].split('.')[-1], _fee['name'])
 
 
 def decimal(v):
@@ -69,7 +73,10 @@ def aggregate_orders(rows, shop):
         sku['orders'] = len(sku.pop('order_ids'))
     currencies = sorted({r.get('payment', {}).get('currency') for r in paid if r.get('payment', {}).get('currency')})
     paid_amounts = {c: money(r['payment'].get('total_amount') for r in paid if r.get('payment', {}).get('currency') == c) for c in currencies}
-    return {'total': len(rows), 'delivered': sum(r.get('status') in ('DELIVERED', 'COMPLETED') for r in rows),
+    status_counts = Counter(r.get('status') if isinstance(r.get('status'), str) else None for r in rows)
+    exclusive = {key: status_counts.get(key, 0) for key in STATUS_NAMES}
+    exclusive['OTHER'] = sum(n for key, n in status_counts.items() if key not in STATUS_NAMES)
+    return {'status_counts': exclusive, 'total': len(rows), 'delivered': sum(r.get('status') in ('DELIVERED', 'COMPLETED') for r in rows),
             'in_transit': sum(r.get('status') in ('AWAITING_SHIPMENT', 'PARTIALLY_SHIPPING', 'AWAITING_COLLECTION', 'IN_TRANSIT', 'ON_HOLD') for r in rows),
             'cancelled': sum(r.get('status') == 'CANCELLED' for r in rows),
             'paid_non_cancelled': len(paid), 'paid_order_amounts': paid_amounts,
@@ -85,11 +92,16 @@ def aggregate_finance(data, currency):
     # Stream selected rows once and parse each fee leaf once. Keep per-order
     # Decimal summaries instead of retaining whole transaction JSON in memory.
     grouped = {}; adjustments = []; transaction_count = 0
-    transaction_sum = Decimal(0); net_complete = True; all_fields = set()
+    transaction_sum = Decimal(0); net_complete = True; all_fields = set(); related_statements=set()
+    sku_fee_total=Decimal(0); sku_fees_complete=True
     for r in data.get('rows', []):
         if r.get('currency') != currency:
             continue
+        if r.get('statement_id'):related_statements.add(r['statement_id'])
         transaction_count += 1
+        sku_fee=decimal(r.get('fee_tax_amount'))
+        if sku_fee is None:sku_fees_complete=False
+        else:sku_fee_total+=sku_fee
         net = decimal(r.get('settlement_amount'))
         net_complete = net_complete and net is not None
         if net is not None:transaction_sum += net
@@ -134,19 +146,50 @@ def aggregate_finance(data, currency):
         expense_values.append({k:v for k,v in entry.items() if k not in ('order_ids','zero_order_ids')})
         if amount is not None and decimal(amount) != 0:expenses.append(entry)
     statements = [r for r in data.get('statements', []) if r.get('currency') == currency]
+    cohort = data.get('date_basis') == 'order_created_date_local_v2'
+    if cohort:
+        # Statement totals include other order cohorts and must never be summed here.
+        statements = []
     statement_sum = money(r.get('settlement_amount') for r in statements)
     transaction_sum = format(transaction_sum, 'f') if transaction_count and net_complete else None
     difference = format(decimal(statement_sum)-decimal(transaction_sum), 'f') if decimal(statement_sum) is not None and decimal(transaction_sum) is not None else None
-    return {'statement_count': len(statements), 'order_count': len(grouped), 'transaction_count': transaction_count, 'transaction_net': transaction_sum, 'statement_transaction_difference': difference,
-            'net_settlement': money(r.get('settlement_amount') for r in statements) or ('0' if not statements else None),
-            'revenue': money(r.get('revenue_amount') for r in statements) or ('0' if not statements else None),
-            'fees': money(r.get('fee_amount') for r in statements) or ('0' if not statements else None),
-            'paid_statement_amount': money(r.get('settlement_amount') for r in statements if r.get('payment_status') == 'PAID') or '0',
+    return {'statement_count': len(related_statements) if cohort else len(statements), 'order_count': len(grouped), 'transaction_count': transaction_count, 'transaction_net': transaction_sum, 'statement_transaction_difference': difference,
+            'net_settlement': (transaction_sum if data.get('cohort_order_count') else '0') if cohort else money(r.get('settlement_amount') for r in statements) or ('0' if not statements else None),
+            'revenue': money(g['revenue'] if g['known_revenue']==g['count'] else None for g in grouped.values()) if cohort else money(r.get('revenue_amount') for r in statements) or ('0' if not statements else None),
+            'fees': (format(sku_fee_total,'f') if transaction_count and sku_fees_complete else None) if cohort else money(r.get('fee_amount') for r in statements) or ('0' if not statements else None),
+            'paid_statement_amount': None if cohort else money(r.get('settlement_amount') for r in statements if r.get('payment_status') == 'PAID') or '0',
             'statement_statuses': count_groups(r.get('payment_status') or 'UNKNOWN' for r in statements),
             'positive': split(1), 'zero': split(0), 'negative': split(-1), 'expenses': sorted(expenses, key=lambda r: -abs(decimal(r['amount']))), 'expense_values': expense_values,
             'adjustments': adjustments,
-            'unknown_net_orders': sum(r['net'] is None for r in known), 'note': '按UTC账单生成日期筛选，订单可能创建于更早日期。正/零/负是本期订单结算流水净额，不是银行逐单到账；没有流水不能认定为未回款。费用保留平台原始正负号，正数可能是退费/补贴。'}
+            'unsettled_order_count': data.get('unsettled_order_count'), 'cohort_order_count':data.get('cohort_order_count'), 'unknown_net_orders': sum(r['net'] is None for r in known), 'note': '按店铺当地订单创建日期筛选，再查询这些订单截至最近同步的结算流水；无流水不等于零结算。正/零/负是本期订单结算流水净额，不是银行逐单到账；没有流水不能认定为未回款。费用保留平台原始正负号，正数可能是退费/补贴。'}
 
+
+
+def aggregate_canonical_finance(data,currency):
+    # Platform financial transactions are the sole money authority. SKU-level
+    # order-query responses are never appended as additional money records.
+    standard=[r for r in data['rows'] if r.get('type')=='ORDER']
+    result=aggregate_finance({**data,'rows':standard},currency)
+    summaries=[r for r in data['summaries'] if r.get('currency')==currency and r['financial_record_count']]
+    result['net_settlement']=money(r['net'] for r in summaries) if summaries and all(r['net'] is not None for r in summaries) else ('0' if not data['cohort_order_count'] else None)
+    result['order_count']=len(summaries)
+    result['transaction_count']=data['financial_record_count'] if data.get('order_summary') else len(data['rows'])
+    result['statement_count']=len(data['statement_ids']) if data.get('order_summary') else len({r['statement_id'] for r in data['rows']})
+    result['transaction_net']=result['net_settlement']
+    if data.get('order_summary'):
+        totals = data['financial_totals'].get(currency, {})
+        result['revenue'] = totals.get('revenue_amount')
+        result['fees'] = totals.get('fee_tax_amount')
+    for part,sign in [('positive',1),('zero',0),('negative',-1)]:
+        values=[decimal(r['net']) for r in summaries if decimal(r['net']) is not None]
+        chosen=[v for v in values if (1 if v>0 else -1 if v<0 else 0)==sign]
+        result[part]={'orders':len(chosen),'amount':format(sum(chosen,Decimal(0)),'f')}
+    result['adjustments']=[{'type':r['type'],'order_id':r['linked_order_id'],'amount':r.get('settlement_amount'),
+        'statement_id':r['statement_id'],'transaction_id':r['id'],'compensation_time':r.get('compensation_time'),
+        'statement_generated_at':r.get('statement_generated_at'),'first_observed_at':r.get('first_observed_at')}
+        for r in data['rows'] if r.get('type')!='ORDER']
+    result['note']='按订单创建日期归属；净结算包含平台明确关联到这些订单的结算及赔付等流水。订单级调整不分摊到SKU；赔付发生时间未提供时留空，账单时间与同步时间另列。'
+    return result
 
 def affiliate_amount(line, field, currency):
     obj = line.get(field) or {}
@@ -156,6 +199,7 @@ def affiliate_amount(line, field, currency):
 def aggregate_affiliate(data, currency, order_ids):
     creators = {}; matched = set(); all_ids = set()
     for order in data.get('rows', []):
+        if order['id'] not in order_ids: continue
         all_ids.add(order['id'])
         if order['id'] in order_ids:
             matched.add(order['id'])
@@ -207,16 +251,16 @@ def aggregate_performance(data, currency):
 def period(workspace, shop, window):
     snaps = {s: sources.snapshot(workspace, shop['id'], s, window, shop['timezone']) for s in sources.SOURCES}
     coverage = {s: {'status': 'complete' if snap and snap['complete'] else 'partial' if snap else 'missing', 'retrieved_at': snap.get('retrieved_at') if snap else None,
-                    'evidence': snap.get('evidence', []) if snap else [], 'stale': bool(snap and time.time()-snap['retrieved_at'] > 600)} for s, snap in snaps.items()}
+                    'evidence': snap.get('evidence', []) if snap else [], 'stale': bool(snap and time.time()-snap['retrieved_at'] > snap.get('freshness_seconds',600))} for s, snap in snaps.items()}
     for source, entry in coverage.items():
         snap = snaps[source]
-        entry.update({k: snap[k] for k in ('storage', 'observed_days', 'total_days', 'missing_dates') if snap and k in snap})
+        entry.update({k: snap[k] for k in ('storage', 'observed_days', 'total_days', 'missing_dates', 'observed_until', 'update_schedule', 'pending_order_reviews', 'data_warning') if snap and k in snap})
         attempt = store.get(sources.key(workspace, shop['id'], source, window.start_date, window.end_date), 'analytics_attempt', workspace)
         entry['last_attempt'] = attempt
-    def data(s):return snaps[s]['data'] if snaps[s] else None
+    def data(s):return snaps[s]['data'] if snaps[s] and not snaps[s]['data'].get('unavailable_reason') else None
     orders = data('orders'); finance = data('finance');affiliate = data('affiliate');performance = data('performance');videos = data('videos')
     result = {'coverage': coverage, 'orders': aggregate_orders(orders['rows'], shop) if orders is not None else None,
-              'finance': aggregate_finance(finance, shop['currency']) if finance is not None else None,
+              'finance': (aggregate_canonical_finance(finance, shop['currency']) if finance.get('canonical') else aggregate_finance(finance, shop['currency'])) if finance is not None else None,
               'affiliate': aggregate_affiliate(affiliate, shop['currency'], {r['id'] for r in (orders or {}).get('rows', [])}) if affiliate is not None else None,
               'performance': aggregate_performance(performance, shop['currency']) if performance is not None else None}
     video_index = defaultdict(set)
@@ -227,6 +271,9 @@ def period(workspace, shop, window):
     if result['affiliate'] and orders is None:
         result['affiliate']['matched_orders'] = None
         result['affiliate']['unclassified_orders'] = None
+    if finance and finance.get('order_summary') and any(c != shop['currency'] for c in finance.get('financial_totals', {})):
+        coverage['finance']['status'] = 'partial'
+        result['finance']['note'] += ' 本窗口包含其他结算币种；金额仅展示店铺默认币种，其他币种保留在汇总表，未跨币种相加。'
     if result['orders']:
         for sku in result['orders']['skus']:
             sku['product_video_count'] = len(video_index.get(sku['product_id'], [])) if videos is not None else None
@@ -234,6 +281,17 @@ def period(workspace, shop, window):
 
 
 def report(workspace, window):
+    # A report started before the atomic commit must not finish with mixed
+    # source generations across shops or comparison windows.
+    def generation():
+        return sorted(r['id'] for r in store.list_records('dashboard_cutover_batch',workspace) if r.get('status')=='applied')
+    for attempt in range(2):
+        before=generation();result=_report(workspace,window)
+        if generation()==before:return result
+    raise ValueError('数据来源正在整体切换，请刷新后重试')
+
+
+def _report(workspace, window):
     from app import sync_monitor
     selected = sources.selected_shops(workspace, window)
     result = []
@@ -249,13 +307,13 @@ def report(workspace, window):
             prev = b['units'] if b else 0 if previous['coverage']['orders']['status'] == 'complete' else None
             skus.append({**(a or b or y), 'year_units': y['units'] if y else 0 if year_ago['coverage']['orders']['status']=='complete' else None, 'product_video_count': a.get('product_video_count') if a else None, 'current_units': curr, 'previous_units': prev, 'change_pct': change(curr, prev), 'unit_delta': curr-prev if curr is not None and prev is not None else None})
         result.append({'shop': s, 'current': current, 'previous': previous, 'year_ago': year_ago,
-                       'comparison_warnings': (['本期包含尚未结束的店铺自然日，比较值为暂定值。'] if window.end_date >= datetime.now(ZoneInfo(s['timezone'])).date() else []) + (['结算本期包含尚未结束的UTC日，结算比较值为暂定值。'] if window.end_date >= datetime.now(ZoneInfo('UTC')).date() else []),
+                       'comparison_warnings': (['本期包含尚未结束的店铺自然日，比较值为暂定值。'] if window.end_date >= datetime.now(ZoneInfo(s['timezone'])).date() else []),
                        'comparisons': metrics.build_comparisons(current, previous, year_ago, same_year_length=(window.end_date-window.start_date).days == (window.year_ago().end_date-window.year_ago().start_date).days),
                        'skus': sorted(skus, key=lambda v: -(v['current_units'] or 0))})
     return {'generated_at': time.time(), 'window': window.model_dump(mode='json'), 'previous_window': window.previous().model_dump(mode='json'), 'year_ago_window': window.year_ago().model_dump(mode='json'), 'shops': result,
             'sync_alerts': sync_monitor.active(workspace, [s['id'] for s in selected]),
             'metric_catalog': metrics.CATALOG,
-            'currency_policy': '每家店铺按原币展示，跨币种金额不相加', 'scope': 'date-filtered local facts plus exact platform intervals',
+            'currency_policy': '每家店铺按原币展示，跨币种金额不相加', 'scope': 'order_created_date_local_v2',
             'capabilities': {'ads_sku_attribution': False, 'logistics_exception_details': False, 'warehouse_api': False},
             'notes': ['数据源各自刷新，完整性和最后更新时间见coverage；今日平台分析数据可能尚未生成。', '广告账户已连接不代表已建立SKU与广告归因；当前不生成因果结论。']}
 

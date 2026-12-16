@@ -76,6 +76,8 @@ async def analyze(
 ):
     if model.mode() != "bailian":
         raise ads_mcp.AdsError("广告分析需要真实百炼模型；当前为离线演示模式")
+    from app import completion_review as cr
+    review_brief=cr.current_brief.get() or cr.brief(question,'广告数据查询与分析')
     comparison_windows=ad_metric_comparisons.windows(start_date,end_date)
     async with ads_mcp.session(shop) as mcp:
         discovered = await ads_mcp.tools(mcp)
@@ -256,6 +258,7 @@ async def analyze(
         }
         report['answer'],safe=ps.review_read_answer(report['answer'],report['evidence'],'E')
         report['data_verified']=report['data_verified'] and safe
+        report=await cr.review_report(shop,report,review_brief,'ads')
         report.update(retention_revision=1,pinned=False)
         store.save(report, "ads_report", shop)
         return report
