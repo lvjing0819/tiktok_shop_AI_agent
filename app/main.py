@@ -26,8 +26,11 @@ async def lifespan(app):
     from app import runtime_health
     runtime_health.start('api')
     task=asyncio.create_task(loop())
+    backup_task = asyncio.create_task(creblock.worker())
     try:yield
     finally:
+        backup_task.cancel()
+        with suppress(asyncio.CancelledError):await backup_task
         task.cancel()
         with suppress(asyncio.CancelledError):await task
         runtime_health.stop('api')
@@ -427,6 +430,8 @@ from pathlib import Path
 from app.database_routes import router as database_router
 app.include_router(database_router(scope))
 
+from app import creblock
+app.include_router(creblock.router(scope))
 from app.video_library import router as video_library_router
 app.include_router(video_library_router(scope))
 from fastapi.staticfiles import StaticFiles
