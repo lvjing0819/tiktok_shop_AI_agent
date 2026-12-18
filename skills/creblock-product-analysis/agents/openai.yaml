@@ -1,0 +1,4 @@
+interface:
+  display_name: "CreBlock 产品深度分析"
+  short_description: "核对商品图片与规格，提取卖点证据、营销场景、素材匹配和达人生成要求"
+  default_prompt: "使用 $creblock-product-analysis 为墨西哥店铺产品建立可复用的内容分析档案。"

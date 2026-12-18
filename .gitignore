@@ -18,3 +18,5 @@ audit-reports/
 
 # Local jobs, platform receipts and encrypted runtime records are not source.
 work/
+
+/.creblock-local/

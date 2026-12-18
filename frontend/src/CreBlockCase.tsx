@@ -29,7 +29,7 @@ const cases: Record<string,{title:string; use:string; pieces:[string,string][]; 
  },
 }
 
-function ClipPreview({api,path}:{api:Api;path:string}){
+export function ClipPreview({api,path}:{api:Api;path:string}){
  const [open,setOpen]=useState(false)
  const [url,setUrl]=useState('')
  const [error,setError]=useState('')

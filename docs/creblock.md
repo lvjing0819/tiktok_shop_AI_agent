@@ -2,7 +2,9 @@
 
 一切素材皆可独立复用，一切组合皆可再次拆分。
 
-## 初版
+当前产品定义见 [M0 产品设计基线](creblock-m0.md)及 [M0 文案分层与创意聚合](creblock-m0-copy.md)。独立页面入口为 /creblock.html。
+
+## 初版（历史记录）
 A-Brain 默认工作区的一级入口为 /?view=creblock。仅回环请求可用，沿用访问令牌。Mac 数据位于 ~/Library/Application Support/CreBlock/blocks.sqlite3。独立 SQLite 保存文本和媒体引用，原视频库只读。blocks 保存不可变内容与收藏标志，parts 按序引用已有节点，允许同一块多次出现。拆分到工作台只生成草稿，保存产生新 ID。三组校准记录来自已有时间轴，未经完整实听，不能直接用于发布。
 
 ## 数据安全

@@ -1,0 +1,4 @@
+interface:
+  display_name: "CreBlock 带货文案生成"
+  short_description: "基于产品档案和文案积木生成差异化本地口播，逐句核对画面与卖点证据"
+  default_prompt: "使用 $creblock-copywriting-generation 为指定商品写出不同角度的墨西哥西语带货文案。"

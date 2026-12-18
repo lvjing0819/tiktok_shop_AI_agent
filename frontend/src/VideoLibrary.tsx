@@ -3,13 +3,13 @@ import type {Api} from "./types";
 import {Icon} from "./ui";
 import "./videoLibrary.css";
 
-type Item = {id:string;category:string;type:string;title:string;note:string;time:string;tags:string;path:string};
+export type Item = {prompt?:string;id:string;category:string;type:string;title:string;note:string;time:string;tags:string;path:string};
 type Catalog = {source:string;items:Item[]};
 const types=["短片","成组参考","关键帧"];
 const categories="自身痛点 其他产品痛点 产品功能细节 穿着过程 效果展示 前后对比 生活穿搭场景 情绪反应 购买顾虑 悬念揭秘 转场动作 成交引导".split(" ").map((c,i)=>String(i+1).padStart(2,"0")+"_"+c);
 type Load = (i:number)=>Promise<Blob>;
 
-function Asset({row,load,index}:{row:Item;load:Load;index:number}){
+export function Asset({row,load,index,children}:{row:Item;load:Load;index:number;children?:React.ReactNode}){
   const ref=useRef<HTMLElement>(null);
   const [url,setUrl]=useState(""), [failed,setFailed]=useState(false);
   useEffect(()=>{
@@ -26,12 +26,14 @@ function Asset({row,load,index}:{row:Item;load:Load;index:number}){
     return ()=>{live=false;observer.disconnect();if(src)URL.revokeObjectURL(src)};
   },[load,index]);
   return <article ref={ref}>
-    <div className="vl-preview">{failed ? "文件不可用，请重新连接" : !url ? "加载中…" : row.type==="关键帧" ?
+    <div className="vl-preview" style={row.type==="AI原声"?{aspectRatio:"auto",minHeight:72}:undefined}>{failed ? "文件不可用，请重新连接" : !url ? "加载中…" : row.type==="AI原声" ? <audio controls src={url} style={{width:"100%"}} aria-label={row.title}/> : row.type==="关键帧" ?
       <a href={url} target="_blank" rel="noreferrer"><img src={url} alt={row.title} onError={()=>setFailed(true)}/></a> :
       <video src={url+"#t=0.08"} controls playsInline muted loop preload="metadata" aria-label={row.title} onError={()=>setFailed(true)} onPlay={e=>document.querySelectorAll(".vl video").forEach(v=>{if(v!==e.currentTarget)(v as HTMLVideoElement).pause()})}/>}</div>
     <div className="vl-meta"><span>{row.category.slice(3)}</span><small>#{row.id}</small></div>
     <strong>{row.title}</strong><small>{row.time}</small><p>{row.note}</p>
     {url&&!failed&&<a className="vl-save" href={url} download={row.path.split("/").pop()}><Icon name="download" size={15}/>保存{row.type}</a>}
+    {row.prompt&&<details><summary>生成提示词 · 文件名摘录</summary><p>{row.prompt}</p><button onClick={()=>navigator.clipboard.writeText(row.prompt!)}>复制摘录</button></details>}
+    {children}
   </article>;
 }
 

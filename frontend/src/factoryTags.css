@@ -1,0 +1,30 @@
+.factory h1{margin-bottom:20px}
+.filterPanel,.facetMenu{background:#0d131c;border:1px solid var(--ab-line);border-radius:14px;padding:17px;color:var(--ab-text)}
+.tagrow,.tagchips{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.tagrow+.tagrow,.filterPanel>.tagchips:not(:empty){margin-top:12px}
+.tagrow b,.filterPanel summary{color:var(--ab-accent)}
+.tagrow button,.tagrow select,.filterPanel input:not([type=checkbox]),.filterPanel select,.factory .tagchips button{color:inherit;background:#090e15;border:1px solid #253242;border-radius:8px;padding:8px 11px;font:inherit;font-size:13px;min-width:0}
+.tagrow button:hover,.tagrow button[aria-pressed=true],.tagrow button[aria-expanded=true],.factory .tagchips button{color:var(--ab-accent);background:#0b2726;border-color:#174c45}
+.tagrow input[type=search]{flex:1;min-width:170px}.tagrow .ok{background:var(--ab-accent);color:#042823;font-weight:700}
+.factory .tagchips button{font-size:12px;padding:3px 7px;margin:0}
+.factory nav{flex-wrap:wrap;gap:6px 20px;overflow:visible;margin-bottom:18px}
+.factory nav em{font:600 12px system-ui;padding:3px 7px;background:#192331;border-radius:16px;margin-left:4px}
+.factory nav a:last-child{margin-left:auto}
+.facet{position:relative}
+.facetMenu{position:absolute;top:calc(100% + 6px);left:0;width:270px;box-shadow:0 18px 48px #000b;z-index:10;background:#131c28}
+.facetMenu input:not([type=checkbox]),dialog.filterPanel input:not([type=checkbox]){width:100%;margin:6px 0}
+.taglist{overflow:auto;max-height:38vh;margin:8px 0}
+.taglist label,.taglist summary{display:flex;align-items:center;gap:7px;padding:7px;cursor:pointer}
+.taglist summary{display:list-item}
+.taglist input{accent-color:var(--ab-accent)}
+.taglist label:hover{background:#223143}
+.taglist small,.entry small,.summary select{margin-left:auto;color:var(--ab-muted)}
+.entry{padding:10px 0;border-bottom:1px solid var(--ab-line)}
+.entry span{color:var(--ab-muted)}
+dialog.filterPanel{width:min(94vw,490px);padding:24px}
+dialog.filterPanel .taglist{max-height:52vh}
+dialog.filterPanel::backdrop{background:#000b}
+dialog.filterPanel .tagrow{margin-top:16px;justify-content:flex-end}
+.factory .summary{margin-bottom:20px}
+.factory [role=alert]{color:#ff927e}
+@media(max-width:760px){.facetMenu{position:fixed;top:22vh;left:5vw;width:90vw}.factory nav a:last-child{margin-left:0}}

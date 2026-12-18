@@ -28,14 +28,12 @@ import AdsPanel from "./AdsPanel";
 import LegacyPanel from "./LegacyPanel";
 import DatabasePanel from "./DatabasePanel";
 import "./database.css";
-import CreBlock from "./CreBlock";
 
 const dataViews = ["overview", "orders", "inventory", "finance"];
 const pageNames: Record<string, string> = {
   chat: "运营助手",
   operations: "运营任务",
   database: "数据库",
-  creblock: "CreBlock · 积木工厂",
   notifications: "通知中心",
   overview: "经营总览",
   orders: "订单中心",
@@ -195,7 +193,7 @@ function App() {
     }
     setView(next);
     if (dataViews.includes(next)) setMode("data");
-    else if (["chat","operations","database","notifications","creblock"].includes(next)) setMode("assistant");
+    else if (["chat","operations","database","notifications"].includes(next)) setMode("assistant");
     setMobileNav(false);
     setOpenedRun(runId);
     const u = new URL(location.href);
@@ -311,7 +309,6 @@ function App() {
       ? [
           { id: "chat", title: "运营对话", icon: "chat" as const },
           { id: "operations", title: "任务中心", icon: "tasks" as const },
-          { id: "creblock", title: "CreBlock · 积木工厂", icon: "box" as const },
           { id: "database", title: "数据库", icon: "database" as const },
         ]
       : [
@@ -830,7 +827,6 @@ function App() {
               </aside>
             </div>
           )}
-          {view === "creblock" && <CreBlock api={api}/>}
           {(view === 'database' ||view === 'notifications') && <DatabasePanel api={api} view={view} onNavigate={navigate}/>}
           {view === "operations" && (
             <OperationsPanel api={api} initialRunId={openedRun} />
@@ -1181,5 +1177,7 @@ if (
 } else if (new URLSearchParams(location.search).get("view") === "overview") {
   location.replace("/analytics.html?view=dashboard");
 } else {
-  createRoot(document.getElementById("root")!).render(<App />);
+  if (new URLSearchParams(location.search).get("view") === "creblock") {
+    location.replace("/creblock.html");
+  } else createRoot(document.getElementById("root")!).render(<App />);
 }

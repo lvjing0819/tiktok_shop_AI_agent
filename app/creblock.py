@@ -13,6 +13,7 @@ import zipfile
 from contextlib import closing, contextmanager
 from datetime import datetime, timedelta
 from pathlib import Path
+from typing import Literal
 from uuid import uuid4
 
 from fastapi import APIRouter, Depends, HTTPException, Request
@@ -40,6 +41,10 @@ def connection():
         CREATE TABLE IF NOT EXISTS parts(
           parent TEXT REFERENCES blocks(id), pos INTEGER, child TEXT REFERENCES blocks(id),
           PRIMARY KEY(parent,pos));
+        CREATE TABLE IF NOT EXISTS placements(
+          parent TEXT, pos INTEGER, track TEXT NOT NULL, offset_ms INTEGER NOT NULL,
+          start_ms INTEGER NOT NULL, end_ms INTEGER NOT NULL, muted INTEGER NOT NULL,
+          PRIMARY KEY(parent,pos), FOREIGN KEY(parent,pos) REFERENCES parts(parent,pos));
         ''')
         yield db
 
@@ -83,7 +88,7 @@ def snapshot(force=True):
                 db.backup(target)
             files = {'blocks.sqlite3': (tmp/'blocks.sqlite3').read_bytes()}
             for pattern in ['app/*.py','frontend/src/*','frontend/package*.json','frontend/tsconfig*.json',
-                            'frontend/vite.config.*','frontend/*.html','requirements*.txt','skills/**/SKILL.md','docs/creblock*']:
+                            'frontend/vite.config.*','frontend/*.html','requirements*.txt','skills/**/SKILL.md','scripts/creblock_analyze.py','docs/creblock*']:
                 for p in ROOT.glob(pattern):
                     if p.is_file() and not p.is_symlink():
                         files['source/'+str(p.relative_to(ROOT))] = p.read_bytes()
@@ -201,7 +206,39 @@ def add(db, kind, title, data, parts=(), key=None):
     return key
 
 
+class Placement(BaseModel):
+    """Source times are relative to the selected block, not the original file."""
+    block: str
+    track: Literal['video', 'audio', 'copy']
+    offset_ms: int = Field(ge=0, le=86400000, strict=True)
+    start_ms: int = Field(ge=0, le=86400000, strict=True)
+    end_ms: int = Field(gt=0, le=86400000, strict=True)
+    muted: bool = False
+
+
+def save_timeline(db, title, text, timeline):
+    allowed = {'video': {'REAL', 'VIDEO'}, 'audio': {'AUDIO', 'REAL', 'VIDEO'}, 'copy': {'TXT'}}
+    for clip in timeline:
+        row = db.execute('SELECT kind,data FROM blocks WHERE id=?', (clip.block,)).fetchone()
+        if not row or row[0] not in allowed[clip.track]:
+            raise HTTPException(422, '积木不存在或轨道类型不匹配')
+        data = json.loads(row[1])
+        duration = data.get('duration_ms')
+        if duration is None and row[0] == 'REAL':
+            span = re.fullmatch(r'(\d+(?:\.\d+)?)–(\d+(?:\.\d+)?) 秒', data.get('时间', ''))
+            if span:
+                duration = round((float(span[2]) - float(span[1])) * 1000)
+        if clip.end_ms <= clip.start_ms or (duration is not None and clip.end_ms > duration):
+            raise HTTPException(422, '截取区间无效或超过素材时长')
+    key = add(db, 'GRP', title, {'文案': text}, [clip.block for clip in timeline])
+    db.executemany('INSERT INTO placements VALUES(?,?,?,?,?,?,?)', [
+        (key, i, c.track, c.offset_ms, c.start_ms, c.end_ms, c.muted)
+        for i, c in enumerate(timeline)])
+    return key
+
+
 class Draft(BaseModel):
+    timeline: list[Placement] = Field(default_factory=list, max_length=200)
     base: str | None = None
     title: str = Field(min_length=1,max_length=160)
     text: str = Field(default='',max_length=12000)
@@ -223,6 +260,13 @@ def router(scope):
                    for k,t,n,d,f in db.execute('SELECT id,kind,title,data,star FROM blocks ORDER BY rowid DESC')}
             for parent,child in db.execute('SELECT parent,child FROM parts ORDER BY pos'):
                 items[parent]['parts'].append(child)
+            for parent,pos,track,offset,start,end,muted in db.execute(
+                    'SELECT parent,pos,track,offset_ms,start_ms,end_ms,muted FROM placements ORDER BY parent,pos'):
+                item = items[parent]
+                item.setdefault('timeline', []).append(dict(
+                    block=item['parts'][pos], track=track, offset_ms=offset,
+                    start_ms=start, end_ms=end, muted=bool(muted)))
+                item['duration_ms'] = max(item.get('duration_ms', 0), offset + end - start)
             for child,base in db.execute('SELECT child,base FROM versions'):
                 items[child]['base']=base
         online=connected()
@@ -231,11 +275,16 @@ def router(scope):
 
     @api.post('')
     def create(draft:Draft):
-        if not draft.title.strip() or not (draft.text.strip() or draft.parts):
+        if draft.timeline and draft.parts:
+            raise HTTPException(422, '时间轴与旧版顺序列表不能同时提交')
+        if not draft.title.strip() or not (draft.text.strip() or draft.parts or draft.timeline):
             raise HTTPException(422,'请填写标题和正文或选择积木')
         try:
             with connection() as db:
-                key=add(db,'GRP' if draft.parts else 'TXT',draft.title.strip(),{'文案':draft.text},draft.parts)
+                if draft.timeline:
+                    key = save_timeline(db, draft.title.strip(), draft.text, draft.timeline)
+                else:
+                    key=add(db,'GRP' if draft.parts else 'TXT',draft.title.strip(),{'文案':draft.text},draft.parts)
                 if draft.base:
                     db.execute('INSERT INTO versions VALUES(?,?)',(key,draft.base))
                 return key
@@ -258,4 +307,8 @@ def router(scope):
             return drill(name, True)
         except (ValueError,KeyError,sqlite3.Error,OSError,zipfile.BadZipFile) as exc:
             raise HTTPException(422,'恢复失败，请检查磁盘或换用其他恢复点') from exc
+    from . import creblock_tags
+    creblock_tags.routes(api, connection)
+    from . import creblock_products
+    creblock_products.routes(api)
     return api

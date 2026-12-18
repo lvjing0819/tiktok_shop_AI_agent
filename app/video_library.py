@@ -37,6 +37,20 @@ def router(scope):
     def index():
         return catalog()[1]
 
+    @routes.get("/ai/index")
+    def ai_index():
+        from .creblock_media import records
+        return {"items": records()}
+
+    @routes.get("/ai/media/{uid}")
+    def ai_media(uid: str):
+        from .creblock_media import records, resolve
+        row = next((r for r in records() if r["uid"] == uid), None)
+        path = resolve(row) if row else None
+        if not path:
+            raise HTTPException(404, "AI 素材离线")
+        return FileResponse(path, headers={"Cache-Control": "private, no-store"})
+
     @routes.get("/{number}")
     def media(number: int):
         root, data = catalog()

@@ -70,3 +70,34 @@ def test_corrupt_copy_never_replaces_live(tmp_path,monkeypatch):
         assert not (cb.HOME/'Recovery').exists()
         assert c.get('/api/creblock').json()['items']==[]
         assert cb.snapshot(False)!=name
+
+
+def test_timeline_replace_and_restore(tmp_path, monkeypatch):
+    monkeypatch.setattr(cb, 'HOME', tmp_path/'mac')
+    monkeypatch.setattr(cb, 'BACKUPS', tmp_path/'usb')
+    monkeypatch.setattr(cb, 'connected', lambda: True)
+    with cb.connection() as db:
+        a, b = [cb.add(db, 'REAL', title, {'时间':'10.00–12.00 秒'}) for title in ('原镜头','新镜头')]
+        voice = cb.add(db, 'AUDIO', '配音', {'duration_ms':5000})
+    app = FastAPI()
+    app.include_router(cb.router(lambda:'default'))
+    url = '/api/creblock'
+    with TestClient(app, client=('127.0.0.1', 1)) as c:
+        clips = [dict(block=a, track='video', start_ms=100, end_ms=1350,
+                      offset_ms=i*1250, muted=True) for i in range(4)]
+        clips.append(dict(block=voice, track='audio', start_ms=0, end_ms=5000, offset_ms=0, muted=False))
+        old = c.post(url, json=dict(title='原版', timeline=clips)).json()
+        edited = [dict(x) for x in clips]
+        edited[1]['block'] = b
+        new = c.post(url, json=dict(title='新版', base=old, timeline=edited)).json()
+        for change in [dict(end_ms=100), dict(end_ms=2001), dict(offset_ms=-1),
+                       dict(block=voice), dict(block='missing')]:
+            assert c.post(url, json=dict(title='无效', timeline=[clips[0]|change])).status_code == 422
+        rows = {x['id']:x for x in c.get(url).json()['items']}
+        assert len(rows) == 5 and rows[new]['base'] == old
+        assert rows[old]['timeline'] == clips and rows[new]['timeline'] == edited
+        assert rows[old]['duration_ms'] == rows[new]['duration_ms'] == 5000
+        dst = tmp_path/'restored'
+        assert cb.verify(cb.BACKUPS/cb.snapshot(), dst) == 5
+        with sqlite3.connect(dst) as db:
+            assert db.execute('SELECT count(*) FROM placements').fetchone()[0] == 10

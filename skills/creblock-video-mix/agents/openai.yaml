@@ -1,0 +1,4 @@
+interface:
+  display_name: "CreBlock 塑身衣带货视频混剪"
+  short_description: "按口播匹配 AI 达人与无脸实拍，检查款式、动作和字幕并交付剪映草稿"
+  default_prompt: "使用 $creblock-video-mix 把即梦口播和实拍剪成墨西哥西语带货视频，输出预览和剪映草稿。"

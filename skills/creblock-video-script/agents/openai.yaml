@@ -1,0 +1,4 @@
+interface:
+  display_name: "CreBlock 视频脚本生成"
+  short_description: "根据目标市场和产品款式生成带货口播、逐句分镜和素材缺口清单"
+  default_prompt: "使用 $creblock-video-script 为指定款式生成本地化口播、分镜和剪辑时间轴。"
