@@ -121,3 +121,12 @@ def test_legacy_conflict_marks_missing_new_value_without_fabrication(client):
     assert row['label']=='揽收截止时间'
     assert row['before_known'] is False and row['after_known'] is False
     assert row['policy']=='尚未核验'
+
+
+def test_rules_endpoint_returns_verified_policy_not_field_catalog(client):
+    from app import database_update_rules as policy
+    with store.db(write=True) as conn:
+        policy.register(conn, 'default')
+    result = client.get('/api/database/rules').json()['database_update_rules']
+    assert result['registered'] and result['version']==policy.RULES['version']
+    assert 'database_update_rules' not in client.get('/api/database/field-catalog').json()

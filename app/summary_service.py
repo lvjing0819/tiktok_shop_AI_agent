@@ -200,14 +200,18 @@ def main():
         try:
             while True:
                 if supervisor.isdigit() and os.getppid()!=int(supervisor):break
-                try:service.tick();failures=0
+                backlog=False
+                try:
+                    results=service.tick()
+                    backlog=any(r.get('updated',0)>=BATCH for r in results)
+                    failures=0
                 except Exception as exc:
                     failures+=1
                     from app.failure_policy import exception_data
                     info=exception_data(exc)
                     logger.warning('summary_cycle_failed_checkpoint_retained %s',json.dumps({k:info[k] for k in
                         ('code','database_error_code','database_error_name','database_transaction_stage','database_rollback_confirmed') if k in info}))
-                time.sleep(min(30,5*max(1,failures)))
+                time.sleep(.15 if backlog else min(30,5*max(1,failures)))
         except KeyboardInterrupt:pass
         finally:
             runtime_health.stop('summary')

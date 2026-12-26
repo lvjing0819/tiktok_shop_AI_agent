@@ -4,6 +4,8 @@ import time
 from datetime import datetime, timezone
 import httpx
 import pytest
+
+pytestmark = pytest.mark.usefixtures("independent_reviewer_model")
 from test_sandbox import engine
 from cryptography.fernet import Fernet
 from fastapi.testclient import TestClient

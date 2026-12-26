@@ -7,6 +7,8 @@ import runpy
 import time
 from types import SimpleNamespace
 import pytest
+
+pytestmark = pytest.mark.usefixtures("independent_reviewer_model")
 from fastapi.testclient import TestClient
 from app import sandbox as s,sandbox_idle as idle,store,harness as h,model,api_gateway as g
 from app.task_sandbox import active_task

@@ -56,7 +56,13 @@ def acknowledge(workspace,shop_id):
             for rule in definitions:
                 after=capability_values(rule)
                 before={k:v for k,v in after.items() if k not in rule['fields']}
-                okay=okay and orders.changes_allowed(rule['table'],before,after,rule['fields'],workspace,shop_id,conn=conn)
+                sample=None
+                if rule['mode']=='matched_cancellation':
+                    sample={'id':'1','cancel_reason':'测试','cancel_time':123,'cancellation_initiator':'BUYER','status':'CANCELLED',
+                            'line_items':[{'id':'2','sku_id':'3','cancel_reason':'测试','cancel_user':'BUYER'}]}
+                    after=sample if rule['table']==orders.headers.name else sample['line_items'][0]
+                    before={k:v for k,v in after.items() if k not in rule['fields']}
+                okay=okay and orders.changes_allowed(rule['table'],before,after,rule['fields'],workspace,shop_id,conn=conn,order=sample)
             okay=okay and not orders.changes_allowed(orders.headers.name,{'tracking_number':'A'},{'tracking_number':'B'},['tracking_number'],workspace,shop_id,conn=conn)
         except ValueError:okay=False
         store.put(conn,'order_policy_runtime',{'id':runtime_id(shop_id,workspace=workspace),'shop_id':shop_id,'scope':'workspace',
@@ -80,11 +86,11 @@ def rule_status(conn,workspace,shop_id,target_version):
     return 'loaded'
 
 
-def register_hit(conn,workspace,shop_id,order_id,fields,table=None,before=None,after=None):
+def register_hit(conn,workspace,shop_id,order_id,fields,table=None,before=None,after=None,order=None):
     policy=store.get(policy_id(shop_id,workspace=workspace),'order_update_policy',workspace,conn) or {}
     from app.field_rules import permitted
     from app.field_catalog import ORDER
-    hits=permitted(policy,table or ORDER,before or {},after or {},fields)
+    hits=permitted(policy,table or ORDER,before or {},after or {},fields,order)
     if not hits:return
     from uuid import uuid4
     first_id=cr.checksum([policy_id(shop_id,workspace=workspace),policy.get('version') or version(policy)])

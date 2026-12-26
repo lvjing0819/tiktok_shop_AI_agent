@@ -209,7 +209,7 @@ def review(task_id: str, body: Review, shop=Depends(scope)):
         if body.version != t["version"]:
             raise HTTPException(409, "审核版本已变化，请刷新任务")
         if (
-            t["status"] in ("published", "queued_review", "rejected")
+            t["status"] in ("published", "queued_review", "rejected", "review_failed")
             and t.get("decision") == body.model_dump()
         ):
             return t

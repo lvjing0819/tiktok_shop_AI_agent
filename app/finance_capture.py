@@ -25,12 +25,15 @@ summaries = Table('platform_order_sku_financial_summaries_v1', store.metadata,
 Index('ix_finance_sku_date', summaries.c.workspace, summaries.c.shop_id, summaries.c.sku_id, summaries.c.order_create_time)
 POLICY = '2026-12-09-finance-explicit-shipping-adjustment-v8'
 SOURCES = {'statement', 'statement_transaction', 'order_financial'}
-KNOWN_TYPES = {'ORDER', 'PLATFORM_REIMBURSEMENT', 'LOGISTICS_REIMBURSEMENT'}
+COMPENSATION_TYPES = {'PLATFORM_REIMBURSEMENT', 'LOGISTICS_REIMBURSEMENT', 'SATISFACTION_SUBSIDY'}
+KNOWN_TYPES = {'ORDER', *COMPENSATION_TYPES}
 
 
 
 def install(engine):
     """Append the approved detail-list column; copy existing single metadata only."""
+    if 'adjustment_details' in {c['name'] for c in inspect(engine).get_columns(summaries.name)}:
+        return
     with engine.connect() as conn:
         if engine.dialect.name == 'sqlite':
             conn.exec_driver_sql('BEGIN IMMEDIATE')
@@ -157,6 +160,22 @@ def approved_affiliate_pair(group):
 
 
 
+def shipping_offset(breakdown):
+    """A discount may cancel freight. Supplemental splits are evidence only."""
+    parts = dict(breakdown)
+    fee = amount(parts.pop('actual_shipping_fee_amount', None))
+    discount = amount(parts.pop('shipping_fee_discount_amount', None))
+    split = parts.pop('supplementary_component', {})
+    if fee >= 0 or fee + discount != 0 or not zero_tree(parts) or not isinstance(split, dict):
+        raise ReviewRequired('SHIPPING_OFFSET_NOT_VERIFIED')
+    if not zero_tree(split):
+        rest = dict(split)
+        if (amount(rest.pop('customer_shipping_fee_offset_amount', None)) != fee
+                or amount(rest.pop('platform_shipping_fee_discount_amount', None)) != discount
+                or not zero_tree(rest)):
+            raise ReviewRequired('SHIPPING_OFFSET_NOT_VERIFIED')
+
+
 def shipping_adjustment(row):
     if amount(row.get('revenue_amount')) != 0 or amount(row.get('fee_tax_amount')) != 0:
         raise ReviewRequired('SHIPPING_ADJUSTMENT_HAS_OTHER_AMOUNTS')
@@ -164,8 +183,10 @@ def shipping_adjustment(row):
         raise ReviewRequired('SHIPPING_ADJUSTMENT_HAS_OTHER_COMPONENTS')
     breakdown = row.get('shipping_cost_breakdown')
     shipping = amount(row.get('shipping_cost_amount'))
-    if not isinstance(breakdown, dict) or zero_tree(breakdown) or shipping == 0:
+    if not isinstance(breakdown, dict) or zero_tree(breakdown):
         raise ReviewRequired('SHIPPING_ADJUSTMENT_DETAILS_MISSING')
+    if shipping == 0:
+        shipping_offset(breakdown)
     if amount(row.get('settlement_amount')) != shipping:
         raise ReviewRequired('SHIPPING_ADJUSTMENT_NET_MISMATCH')
     return shipping

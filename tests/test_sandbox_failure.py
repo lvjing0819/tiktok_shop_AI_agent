@@ -2,6 +2,8 @@ import asyncio
 import json
 import time
 import pytest
+
+pytestmark = pytest.mark.usefixtures("independent_reviewer_model")
 from fastapi.testclient import TestClient
 from app import sandbox as s, sandbox_failure as f, model, harness as h, store, conversation
 from app.main import app

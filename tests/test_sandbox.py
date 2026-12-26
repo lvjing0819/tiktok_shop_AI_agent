@@ -5,6 +5,8 @@ import runpy
 import sys
 import time
 import pytest
+
+pytestmark = pytest.mark.usefixtures("independent_reviewer_model")
 from fastapi.testclient import TestClient
 from app import sandbox as s,store,operation_tools as tools,business as b,harness as h,model
 from app.main import app

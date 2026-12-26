@@ -4,7 +4,7 @@ from datetime import date
 import pytest
 from cryptography.fernet import Fernet
 from sqlalchemy import select, func
-from app import store, order_capture as orders, finance_capture as finance, order_ledger as raw
+from app import store, order_capture as orders, finance_capture as finance, order_ledger as raw, raw_financial_records as ledger
 from app import order_financial_summary as model, analytics, analytics_sources as sources
 
 SHOP = {'id': '10', 'region': 'MY', 'currency': 'MYR', 'timezone': 'Asia/Kuala_Lumpur'}
@@ -38,9 +38,10 @@ def transaction(tid='21', **overrides):
             'supplementary_component': {'platform_shipping_fee_discount_amount': '4'}}, **overrides}
 
 
-def save_tx(conn, tx, sid='31'):
-    finance.store_raw(conn, 'w', '10', 'statement', sid, {'id': sid, 'statement_time': CREATED + 100}, statement_id=sid)
-    finance.store_flow(conn, 'w', '10', sid, tx, {'id': sid, 'currency': 'MYR'})
+def save_tx(conn, tx, sid='31', currency='MYR'):
+    return ledger.insert(conn, 'w', '10', sid, tx,
+        {'id': sid, 'currency': currency, 'create_time': CREATED + 100},
+        {'id': sid, 'currency': currency})
 
 
 def seed():
@@ -77,8 +78,9 @@ def test_statement_source_only_and_compensation_not_added_twice():
     seed()
     with store.db(write=True) as c:
         # The order-query copy is not a second monetary transaction.
-        finance.store_raw(c, 'w', '10', 'order_financial', '1', {'settlement_amount': '15',
-            'sku_transactions': [{'statement_id': '31'}]}, order_id='1')
+        with pytest.raises(raw.LedgerError):
+            finance.store_raw(c, 'w', '10', 'order_financial', '1', {'settlement_amount': '15',
+                'sku_transactions': [{'statement_id': '31'}]}, order_id='1')
         comp = transaction('22', order_id=None, adjustment_order_id='1', adjustment_id='99',
             type='PLATFORM_REIMBURSEMENT', revenue_amount='0', fee_tax_amount='0', shipping_cost_amount='0',
             adjustment_amount='2', settlement_amount='2', fee_tax_breakdown={}, shipping_cost_breakdown={})
@@ -114,6 +116,13 @@ def test_order_creation_local_date_and_exclusive_boundary(monkeypatch):
     snap = model.snapshot('w', '10', 'orders', window, SHOP['timezone'])
     assert [r['id'] for r in snap['data']['rows']] == ['1']
     assert snap['storage'] == model.TABLE_NAME
+    pair = sources.period_sources('w', SHOP, window)
+    assert pair['orders'] == snap
+    assert pair['finance'] == model.snapshot('w', '10', 'finance', window, SHOP['timezone'])
+    monkeypatch.setattr(model, '_snapshot_rows', lambda *args: pytest.fail('materialized coverage'))
+    coverage = sources.period_sources('w', SHOP, window, coverage_only=True)
+    for source in ('orders', 'finance'):
+        assert coverage[source] == {'complete': pair[source]['complete']}
 
 
 def test_no_finance_is_not_zero_and_finance_before_order_is_deferred():
@@ -193,37 +202,28 @@ def test_workspace_isolation():
 def test_invalid_currency_and_top_amount_are_explicit_errors():
     seed()
     with store.db(write=True) as c:
-        finance.store_flow(c, 'w', '10', '32', transaction('22'), {'currency': 'THB'})
+        save_tx(c, transaction('22'), '32', currency='THB')
     with pytest.raises(model.SummaryError, match='MULTIPLE_SETTLEMENT_CURRENCIES'): rebuild()
 
 
-def test_verified_cutover_stops_old_polls_and_blocks_old_writers():
+def test_raw_flows_alone_cannot_claim_verified_sku_coverage_or_cutover():
     seed()
     with store.db(write=True) as c:
-        line = {**transaction(), 'sku_id': '101', 'statement_id': '31', 'quantity': '3'}
-        finance.store_order_financial(c, 'w', '10', '1', {'order_id': '1', 'order_create_time': CREATED,
-            'currency': 'MYR', 'total_count': 1, 'revenue_amount': '22', 'fee_and_tax_amount': '-5',
-            'shipping_cost_amount': '-2', 'settlement_amount': '15', 'sku_transactions': [line]})
         for kind, prefix in [('order_capture', 'order_capture_v1'), ('finance_capture', 'finance_capture_v1')]:
             store.put(c, kind, {'id': sources.key(prefix, 'w', '10'), 'shop_id': '10',
                 'status': 'completed', 'finished_at': CREATED + 1000}, 'w')
         for kind in ('order_poll', 'analytics_poll'):
             store.put(c, kind, {'id': 'old-' + kind, 'shop_id': '10', 'enabled': True, 'lease_until': 0}, 'w')
-    for source in ('orders', 'finance', 'analytics', 'analytics_api', 'summary_service'): model.acknowledge('w', '10', source)
+    for source in ('orders', 'finance', 'analytics', 'analytics_api', 'summary_service'):
+        model.acknowledge('w', '10', source)
     model.refresh_dirty('w', [SHOP])
     check = model.readiness('w', '10')
-    assert check['ready'], check
-    model.activate('w', '10')
-    assert model.active('w', '10') and not model.active('other', '10')
-    for kind in ('order_poll', 'analytics_poll'): assert not store.get('old-' + kind, kind, 'w')['enabled']
-    with pytest.raises(raw.LedgerError, match='旧订单写入已停止'):
-        with store.db(write=True) as c: raw.record_order(c, 'w', '10', order())
-    with pytest.raises(raw.LedgerError, match='旧财务写入已停止'):
-        with store.db(write=True) as c: raw.record_transaction(c, 'w', '10', '31', transaction(), currency='MYR')
-    import asyncio
-    from app import order_ledger_sync
-    with pytest.raises(raw.LedgerError, match='旧捕获任务已停用'):
-        asyncio.run(order_ledger_sync.sync_shop('w', '10'))
+    assert not check['ready']
+    with pytest.raises(model.SummaryError, match='CUTOVER_BLOCKED'):
+        model.activate('w', '10')
+    assert not model.active('w', '10')
+    for kind in ('order_poll', 'analytics_poll'):
+        assert store.get('old-' + kind, kind, 'w')['enabled']
 
 
 def test_read_api_is_scoped_and_excludes_encrypted_internal_projections(monkeypatch):
@@ -383,7 +383,7 @@ def test_finance_read_model_never_adds_different_order_currencies(monkeypatch):
     with store.db(write=True) as c:
         second = order('2'); second['payment']['currency'] = 'THB'
         orders.persist(c, 'w', '10', second)
-        finance.store_flow(c, 'w', '10', '32', transaction('22', order_id='2'), {'id': '32', 'currency': 'THB'})
+        save_tx(c, transaction('22', order_id='2'), '32', currency='THB')
         model.rebuild(c, 'w', SHOP, '2')
     store.save({'id': model.cutover_id('w', '10'), 'shop_id': '10', 'status': 'active', 'policy': model.POLICY}, 'order_summary_cutover', 'w')
     monkeypatch.setattr(sources, 'shops', lambda w: [SHOP])
@@ -431,3 +431,36 @@ def test_missing_or_inconsistent_confirmed_projection_still_blocks_conflict_exce
     seed();rebuild();store.save(conflict_state(),'order_capture','w')
     with store.db(write=True) as c:c.execute(update(model.summaries).values(order_status='UNPAID'))
     assert any(v['code']=='ORDER_CAPTURE_NOT_COMPLETED' for v in model.readiness('w','10')['blockers'])
+
+
+def test_empty_read_survives_run_change_failure_and_recovery():
+    with store.db(write=True) as c:
+        orders.persist(c,'w','10',order())
+        model.remember_query(c,'w','10','1','deferred',100,request_id='r')
+        store.put(c,'finance_capture',dict(id=sources.key('finance_capture_v1','w','10'),
+            shop_id='10',run_id='next',status='completed'),'w')
+    assert rebuild()['finance_status']=='not_returned'
+    with store.db(write=True) as c:
+        model.remember_query(c,'w','10','1','retry',110)
+        model.remember_query(c,'w','10','1','deferred',101)
+    assert rebuild()['finance_status']=='query_failed'
+    with store.db(write=True) as c:
+        model.remember_query(c,'w','10','1','deferred',120)
+    value=rebuild()
+    assert value['finance_status']=='not_returned' and value['net_settlement_amount'] is None
+
+
+def test_finishing_requeues_interim_summary_and_scopes_to_shop():
+    from app import native_finance_sync as ns
+    with store.db(write=True) as c:
+        orders.persist(c,'w','10',order())
+        save_tx(c,transaction())
+        state=dict(id=sources.key('finance_capture_v1','w','10'),shop_id='10',run_id='r',status='running')
+        store.put(c,'finance_capture',state,'w')
+    assert rebuild()['finance_status']=='observed_partial'
+    model.refresh_dirty('w',[SHOP])
+    assert not store.list_records('order_summary_dirty','w')
+    with store.db(write=True) as c:
+        ns.finish_run(c,'w',state,[])
+    assert store.get(state['id'],'finance_capture','w')['status']=='completed'
+    assert [r['order_id'] for r in store.list_records('order_summary_dirty','w')]==['1']

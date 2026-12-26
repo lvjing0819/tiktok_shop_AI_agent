@@ -41,7 +41,7 @@ def policy_fields(workspace,shop_id,table,conn=None):
 def extra_fields(workspace,shop_id,conn=None):return policy_fields(workspace,shop_id,headers.name,conn)
 
 
-def changes_allowed(table_name,before,after,fields,workspace=None,shop_id=None,conn=None):
+def changes_allowed(table_name,before,after,fields,workspace=None,shop_id=None,conn=None,*,order=None):
     if table_name not in APPROVED_FIELDS:return False
     status_rule=REGISTRY['common']['status']
     if table_name==headers.name and status_rule['field'] in fields and before.get(status_rule['field'])==status_rule['reject_from'] and after.get(status_rule['field'])!=status_rule['unless_to']:return False
@@ -55,21 +55,33 @@ def changes_allowed(table_name,before,after,fields,workspace=None,shop_id=None,c
         from app.order_policy_runtime import policy_id
         from app.field_rules import permitted
         policy=store.get(policy_id(shop_id,workspace=workspace),'order_update_policy',workspace,conn) or {}
-        unexpected-=permitted(policy,table_name,before,after,unexpected)
+        unexpected-=permitted(policy,table_name,before,after,unexpected,order)
     if 'tracking_number' in unexpected and tracking_fill(before.get('tracking_number'),after.get('tracking_number')):unexpected.remove('tracking_number')
     return not unexpected
 
 
-def evaluate_change(table_name,before,after,fields,workspace=None,shop_id=None,conn=None,*,complete=True):
+def evaluate_change(table_name,before,after,fields,workspace=None,shop_id=None,conn=None,*,complete=True,order=None):
     from app.order_evidence import inspect
     from app.field_rules import effective
     from app.order_policy_runtime import policy_id
     policy=store.get(policy_id(workspace=workspace),'order_update_policy',workspace,conn) if workspace else None
     candidates=[r for r in effective(policy or {}) if r['table']==table_name and set(fields)&set(r['fields'])]
+    if any(r['mode']=='matched_cancellation' for r in candidates):
+        if not order:
+            return {'status':'missing_evidence','allowed':False,'required_fields':REGISTRY['checks']['matched_cancellation']['requires'],
+                    'missing':[{'source':'official_api','field':'line_items','name':'完整订单和商品明细'}],
+                    'message':'需重新查询完整订单，核对全部商品的取消信息。'}
+        # The line has cancel_user, not the header's status and cancellation_initiator.
+        from app.field_rules import matching_cancellation
+        if not matching_cancellation(order):
+            return {'status':'needs_confirmation','allowed':False,'missing':[],
+                    'message':'取消状态、原因、时间或商品明细与公共规则不符。'}
+        if table_name==items.name:
+            after={**after,'status':order['status'],'cancellation_initiator':order['cancellation_initiator']}
     checks=[inspect(table_name,before,after,fields,r,complete=complete) for r in candidates or [None]]
     ready=next((c for c in checks if c['status']=='evidence_complete'),None)
     if ready:
-        allowed=changes_allowed(table_name,before,after,fields,workspace,shop_id,conn)
+        allowed=changes_allowed(table_name,before,after,fields,workspace,shop_id,conn,order=order)
         return {**ready,'status':'allowed' if allowed else 'needs_confirmation','allowed':allowed,
             'message':'符合公共规则。' if allowed else '证据已取得；本次变化需要确认。'}
     missing={ (m['source'],m['field']):m for c in checks for m in c['missing'] }
@@ -102,6 +114,37 @@ def recoverable_conflict(workspace, shop_id, state):
     return previous is not None and raw.unseal(previous).get('tracking_number') in (None, '')
 
 
+COLLECTION_CLEAR = 'buyer_cancel_cleared_on_collection'
+
+
+def cleared_on_collection(before, old_lines, order):
+    """Require one complete, consistent order transition before accepting omitted cancellation fields."""
+    empty = (None, '')
+    reason = before.get('cancel_reason')
+    lines = order.get('line_items')
+    if not (before.get('id') and before['id']==order.get('id')
+            and before.get('status')=='AWAITING_COLLECTION' and order.get('status')=='IN_TRANSIT'
+            and before.get('collection_time') in (None,0)
+            and before.get('cancellation_initiator')=='BUYER' and isinstance(reason,str) and reason.strip()
+            and all(r.get('cancel_time') in (None,0) for r in (before,order))
+            and order.get('cancel_reason') in empty and order.get('cancellation_initiator') in empty
+            and isinstance(lines,list) and lines and len(lines)==len(old_lines)):
+        return False
+    times = [before.get('create_time'),before.get('update_time'),order.get('collection_time'),order.get('update_time')]
+    if (not all(type(t) is int and 0<t<10**12 for t in times)
+            or times!=sorted(times) or order.get('create_time')!=times[0]):
+        return False
+    prior = {v.get('id'):v for v in old_lines}
+    for line in lines:
+        prev=prior.pop(line.get('id'),None)
+        if not (prev and line.get('id') and line.get('sku_id') and line['sku_id']==prev.get('sku_id')
+                and prev.get('display_status')=='AWAITING_COLLECTION' and line.get('display_status')=='IN_TRANSIT'
+                and prev.get('cancel_user')=='BUYER' and prev.get('cancel_reason')==reason
+                and line.get('cancel_user') in empty and line.get('cancel_reason') in empty):
+            return False
+    return not prior
+
+
 def persist(conn, workspace, shop_id, order):
     """Caller commits a complete page atomically, including both tables."""
     oid = raw.identifier(order.get('id'), '订单 ID')
@@ -116,18 +159,29 @@ def persist(conn, workspace, shop_id, order):
     old = conn.execute(select(headers).where(*raw.key_clause(headers, workspace, shop_id, order_id=oid))).mappings().first()
     existing = conn.execute(select(items).where(*raw.key_clause(items, workspace, shop_id, order_id=oid))).mappings().all()
     if old:
-        from app.order_evidence import preserve_when_absent
+        from app.order_evidence import preserve_when_absent, preserve_empty_tracking
         original=raw.unseal(old['sealed'])
         public.update({f:v for f,v in original.items() if preserve_when_absent(headers.name,f,public)})
         from app.order_ignored_changes import filter_value
         public=filter_value(conn,workspace,shop_id,oid,headers.name,None,raw.unseal(old['sealed']),public)
         previous_lines={r['line_item_id']:r for r in existing}
         lines=[filter_value(conn,workspace,shop_id,oid,items.name,line['id'],raw.unseal(previous_lines[line['id']]['sealed']),line) if line['id'] in previous_lines else line for line in lines]
+        public=preserve_empty_tracking(original,public)
+        lines=[preserve_empty_tracking(raw.unseal(previous_lines[line['id']]['sealed']),line)
+               if line['id'] in previous_lines else line for line in lines]
         changes = []
+        clearing = {}
+        if (original.get('cancellation_initiator')=='BUYER'
+                and cleared_on_collection(original,[raw.unseal(r['sealed']) for r in existing],order)
+                and public.get('status')==order['status'] and public.get('collection_time')==order['collection_time']
+                and all(public.get(k)==order.get(k) for k in ('cancel_reason','cancellation_initiator','update_time'))
+                and lines==order['line_items']):
+            clearing={headers.name:{'cancel_reason','cancellation_initiator'},items.name:{'cancel_reason','cancel_user'}}
         def check(table, previous, value, identity):
             before = raw.unseal(previous['sealed'])
             fields = sorted(k for k in set(before) | set(value) if before.get(k) != value.get(k))
-            if not changes_allowed(table.name, before, value, fields, workspace, shop_id):
+            remaining = [k for k in fields if k not in clearing.get(table.name,())]
+            if not changes_allowed(table.name, before, value, remaining, workspace, shop_id, conn, order=order):
                 exc = raw.IdentityConflict(table.name, identity, fields)
                 exc.sealed_conflict = raw.seal({'before': {k: before.get(k) for k in fields},
                     'after': {k: value.get(k) for k in fields}})
@@ -148,7 +202,7 @@ def persist(conn, workspace, shop_id, order):
             before = raw.unseal(previous['sealed'])
             # Encrypted before/after evidence and update commit together.
             store.put(conn, 'order_field_change', {'id': str(uuid4()), 'table': table.name,
-                'business_key': identity, 'fields': fields, 'policy': POLICY,
+                'business_key': identity, 'fields': fields, 'policy': COLLECTION_CLEAR if clearing else POLICY,
                 'observed_at': time.time(), 'sealed_change': raw.seal({
                     'before': {k: before.get(k) for k in fields},
                     'after': {k: value.get(k) for k in fields}})}, workspace)
@@ -158,7 +212,7 @@ def persist(conn, workspace, shop_id, order):
                 values['status'] = value.get('status')
             conn.execute(update(table).where(*clause).values(**values))
             from app.order_policy_runtime import register_hit
-            register_hit(conn,workspace,shop_id,oid,fields,table.name,before,value)
+            register_hit(conn,workspace,shop_id,oid,fields,table.name,before,value,order=order)
         if changes:
             from app.order_financial_summary import mark_dirty
             mark_dirty(conn, workspace, shop_id, oid)

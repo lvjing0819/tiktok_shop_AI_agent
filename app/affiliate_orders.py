@@ -1,5 +1,6 @@
 """Native affiliate orders; order PK, lossless attribution arrays, no guessed line IDs."""
 import copy
+from app.database_update_rules import RULES
 import json
 import time
 from collections import Counter
@@ -108,6 +109,71 @@ def decision(conn,workspace,shop_id,code,key,evidence):
     return identity
 
 
+AUTO_FIELDS = tuple(RULES['commission_fields'])
+FORWARD = RULES['forward']
+
+
+def allowed_change(before, after):
+    """Only known monotonic changes, matched by unchanged attribution identity."""
+    import re
+    left, right = copy.deepcopy(before), copy.deepcopy(after)
+    old, new = left.pop('skus'), right.pop('skus')
+    if len(old)!=len(new) or not old:return False
+    stamp=right.get('delivery_time')
+    if (left.get('delivery_time') in (None,0) and not isinstance(left.get('delivery_time'),bool)
+            and type(stamp) is int and stamp>0 and stamp>=left['create_time']):
+        left['delivery_time']=stamp
+    if raw.encoded(left)!=raw.encoded(right):return False
+    def identity(row):
+        return raw.encoded({k:v for k,v in row.items() if k not in AUTO_FIELDS and k!='settlement_status'})
+    previous={identity(v):v for v in old}
+    if len(previous)!=len(old):return False
+    for row in new:
+        prior=previous.pop(identity(row),None)
+        if prior is None:return False
+        status=row.get('settlement_status')
+        if (isinstance(status,str) and isinstance(prior.get('settlement_status'),str)
+                and status in FORWARD.get(prior['settlement_status'],())):
+            prior['settlement_status']=status
+        for field in AUTO_FIELDS:
+            value=row.get(field)
+            if prior.get(field) not in (None,{}) or not isinstance(value,dict) or not value:continue
+            price=row.get('price')
+            if (not isinstance(price,dict) or set(value)!={'amount','currency'}
+                or not isinstance(value['amount'],str) or not re.fullmatch(r'[0-9]+(?:\.[0-9]+)?',value['amount'])
+                or not isinstance(value['currency'],str) or not re.fullmatch('[A-Z]{3}',value['currency'])
+                or value['currency']!=price.get('currency')):return False
+            prior[field]=value
+        if raw.encoded(prior)!=raw.encoded(row):return False
+    return True
+
+
+def apply_change(conn,old,value,read_id,refs,queried_at,*,confirmed_pair=None):
+    before=raw.unseal(old['sealed'])
+    if (queried_at<old['last_checked_at'] or before['skus']!=old['skus']
+        or raw.digest(normalized(before))!=old['content_hash']
+        or (confirmed_pair!=raw.digest([before,value]) and not allowed_change(before,value))):return None
+    shop,oid,w=old['shop_id'],old['order_id'],old['workspace']
+    key=raw.key_clause(orders,w,shop,order_id=oid)
+    if value['id']!=oid:raise CaptureError('联盟订单身份不匹配')
+    uid=raw.digest([w,shop,oid,old['content_hash'],read_id])
+    history=dict(id=uid,shop_id=shop,order_id=oid,read_id=read_id,changed_at=time.time(),
+                 username_confirmed=confirmed_pair is not None,update_rules=RULES['version'],sealed=raw.seal({'before':dict(old),'after':value}))
+    store.put(conn,'affiliate_order_history',history,w)
+    def unique(k):return sorted({v[k] for v in value['skus'] if isinstance(v.get(k),str) and v[k]})
+    changes=dict(delivery_time=value.get('delivery_time'),skus=value['skus'],
+                 creator_usernames=unique('creator_username'),settlement_statuses=unique('settlement_status'),
+                 sealed=raw.seal(value),content_hash=raw.digest(normalized(value)),request_ids=refs,
+                 observed_at=time.time(),last_checked_at=queried_at)
+    result=conn.execute(update(orders).where(*key,orders.c.content_hash==old['content_hash'],
+        orders.c.last_checked_at==old['last_checked_at']).values(**changes))
+    saved=conn.execute(select(orders).where(*key)).mappings().one()
+    if (result.rowcount!=1 or any(saved[k]!=v for k,v in changes.items())
+        or raw.unseal(saved['sealed'])!=value or store.get(uid,'affiliate_order_history',w,conn)!=history):
+        raise CaptureError('联盟变更回读不一致')
+    return uid
+
+
 def ingest(conn,workspace,shop_id,pages,lo,hi,*,queried_at=None):
     """Only complete native API windows may publish. Business changes remain decisions."""
     now=time.time();queried_at=queried_at or now
@@ -120,7 +186,7 @@ def ingest(conn,workspace,shop_id,pages,lo,hi,*,queried_at=None):
     except (CaptureError,raw.LedgerError) as exc:
         did=decision(conn,workspace,shop_id,'AFFILIATE_PAGE_INVALID',{}, {'read_id':identity,'reason':str(exc)})
         return {'complete':False,'inserted':0,'unchanged':0,'decisions':[did],'read_id':identity}
-    inserted=unchanged=0;decisions=[]
+    inserted=unchanged=updated=0;decisions=[]
     from app.field_catalog import register
     for oid,value in grouped.items():
         register(conn,workspace,TABLE_NAME,value)
@@ -129,6 +195,9 @@ def ingest(conn,workspace,shop_id,pages,lo,hi,*,queried_at=None):
         fingerprint=raw.digest(normalized(value))
         if old:
             if old['content_hash']!=fingerprint:
+                if apply_change(conn,old,value,identity,refs,queried_at):
+                    updated+=1
+                    continue
                 decisions.append(decision(conn,workspace,shop_id,'AFFILIATE_ORDER_CHANGED',{'order_id':oid},
                     {'before':raw.unseal(old['sealed']),'after':value,'read_id':identity}))
             else:
@@ -149,7 +218,7 @@ def ingest(conn,workspace,shop_id,pages,lo,hi,*,queried_at=None):
         decisions.append(decision(conn,workspace,shop_id,'AFFILIATE_ORDER_MISSING',{'order_id':oid},{'read_id':identity}))
     receipt={'id':raw.digest([workspace,shop_id,lo,hi]),'shop_id':shop_id,'from_time':lo,'to_time':hi,
         'complete':not decisions,'order_count':len(grouped),'attribution_count':count,'read_id':identity,
-        'queried_at':queried_at,'inserted':inserted,'unchanged':unchanged,'decisions':decisions,'policy':POLICY}
+        'queried_at':queried_at,'inserted':inserted,'updated':updated,'unchanged':unchanged,'decisions':decisions,'policy':POLICY}
     # Verify every accepted row against the fetched business value before reporting success.
     for oid,value in grouped.items():
         if not any((store.get(d,'affiliate_order_decision',workspace,conn)['business_key'] or {}).get('order_id')==oid for d in decisions):
@@ -209,18 +278,26 @@ def readiness(workspace,shop_id,conn=None):
         receipts=[v for payload, in conn.execute(select(store.records.c.payload).where(
             store.records.c.kind=='affiliate_order_window',store.records.c.shop==workspace))
             if (v:=json.loads(payload)).get('shop_id')==shop_id and
-            v.get('queried_at',0)>=state['started_at'] and v['from_time']>=state['from_time'] and v['to_time']<=state['to_time']]
+            v.get('queried_at',0)>=state['started_at']]
+        # A later dashboard query can overlap the historical scan. It supplies
+        # fresh values, never evidence that a missing historical range was read.
+        end=state.get('finished_at',float('inf'))
+        baseline=sorted((r for r in receipts if r['queried_at']<=end and
+            r['from_time']>=state['from_time'] and r['to_time']<=state['to_time']),key=lambda r:r['from_time'])
+        later=sorted((r for r in receipts if r['queried_at']>end),key=lambda r:r['queried_at'])
         cursor=state['from_time'];expected={}
-        for receipt in sorted(receipts,key=lambda v:v['from_time']):
-            if receipt['from_time']!=cursor or not receipt['complete']:
+        for receipt in baseline+later:
+            if (receipt['queried_at']<=end and receipt['from_time']!=cursor) or not receipt['complete']:
                 blockers.append({'code':'AFFILIATE_HISTORY_GAP'});break
             evidence=store.get(receipt['read_id'],'affiliate_api_read',workspace,conn)
-            if not evidence:
+            if (not evidence or evidence.get('shop_id')!=shop_id or evidence.get('origin')!='live_official_api'
+                or any(evidence.get(k)!=receipt[k] for k in ('from_time','to_time'))):
                 blockers.append({'code':'AFFILIATE_EVIDENCE_MISSING'});break
             try:grouped,_,_=assemble(raw.unseal(evidence['sealed_pages']),receipt['from_time'],receipt['to_time'])
             except (CaptureError,raw.LedgerError):
                 blockers.append({'code':'AFFILIATE_EVIDENCE_INVALID'});break
-            expected.update({oid:raw.digest(normalized(v)) for oid,v in grouped.items()});cursor=receipt['to_time']
+            expected.update({oid:raw.digest(normalized(v)) for oid,v in grouped.items()})
+            if receipt['queried_at']<=end:cursor=receipt['to_time']
         if cursor!=state['to_time'] or not state.get('earliest_request_id'):
             blockers.append({'code':'AFFILIATE_HISTORY_GAP'})
         actual={}

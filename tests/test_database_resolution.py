@@ -8,7 +8,19 @@ from app.main import app
 
 
 @pytest.fixture
-def setup(tmp_path,monkeypatch):
+def setup(tmp_path,monkeypatch,independent_reviewer_model):
+    # Drain the asynchronous review queue synchronously for legacy lifecycle assertions.
+    from app import conflict_assistant as assistant
+    monkeypatch.setenv('MODEL_MODE','bailian')
+    monkeypatch.setattr(assistant.model,'message',lambda messages: {'content':'请核对差异。'})
+    check=resolution.verify
+    def drain(w,key):
+        result=check(w,key)
+        if result.get('review_pending'):
+            assistant.audit(w,key)
+            return resolution.public(store.get(key,'database_resolution',w))
+        return result
+    monkeypatch.setattr(resolution,'verify',drain)
     monkeypatch.delenv('DATABASE_URL',raising=False)
     monkeypatch.delenv('APP_TOKEN',raising=False)
     monkeypatch.setenv('DATABASE_PATH',str(tmp_path/'db.sqlite'))

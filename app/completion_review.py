@@ -126,13 +126,13 @@ def review(frozen, deliveries, *, answer=None):
         return outcome(frozen, 'unavailable', '审核服务、预算或结构校验未完成；任务不能据此认定完成，请查看任务后重试审核。', input_hash=digest)
 
 
-def record(conn, workspace, subject, report, *, run_id=None, url=None):
+def record(conn, workspace, subject, report, *, run_id=None, url=None, notify=True):
     item = {**report, 'subject': subject, 'run_id': run_id}
     store.put(conn, 'completion_review', item, workspace)
     store.put(conn, 'agent_event', {'id': str(uuid4()), 'at': time.time(),
               'kind': 'completion_reviewed', 'run_id': run_id, 'review_id': report['id'],
               'verdict': report['verdict'], 'brief_hash': report['brief_hash']}, workspace)
-    if report['verdict'] in ('passed', 'pending'):
+    if not notify or report["verdict"] in ("passed", "pending"):
         return
     key = checksum([subject, report['brief_hash'], report['input_hash'], report['verdict']])
     old = store.get(key, 'agent_notification', workspace, conn)

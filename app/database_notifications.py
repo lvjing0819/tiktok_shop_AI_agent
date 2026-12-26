@@ -209,7 +209,7 @@ def _inbox(workspace):
                 title='联盟订单需要确认';message=value.get('message') or value.get('code','联盟订单数据变化')
             elif kind=='financial_decision':
                 active=value.get('status') in ('pending','approved_pending_recheck')
-                title='财务记录需要确认';message=value.get('code','财务规则未覆盖的情况')
+                title=value.get('title') or '财务记录需要确认';message=value.get('message') or value.get('code','财务规则未覆盖的情况')
             elif kind in ('summary_sync_alert','service_health_alert'):
                 active=value.get('status')=='active'
                 title='汇总刷新异常' if kind=='summary_sync_alert' else '后台服务需要检查'
@@ -252,15 +252,18 @@ def _inbox(workspace):
             comparisons=rows[-1].get('comparison') or []
             from app.order_evidence import record_contexts,contexts_from_records
             contexts=record_contexts(value,workspace) or {}
+            full_order=None
             if progress.get('source_hash')==rows[-1]['source_hash'] and progress.get('status') in ('ready','needs_input') and stored_resolution.get('sealed_plan'):
                 try:
                     full=order_capture.raw.unseal(stored_resolution['sealed_plan'])
                     contexts=contexts_from_records(full['before'],full['after'])
+                    full_order={**contexts[(order_capture.headers.name,None)]['after'],
+                                'line_items':[v['after'] for (t,_),v in contexts.items() if t==order_capture.items.name]}
                 except (ValueError,KeyError,TypeError):contexts={}
             for change in comparisons:
                 if change.get('table') not in order_capture.APPROVED_FIELDS:continue
                 entry=contexts.get((change.get('table'),change.get('line_item_id'))) or {}
-                check=order_capture.evaluate_change(change.get('table'),entry.get('before'),entry.get('after'),[change['field']],workspace,value.get('shop_id'),complete=bool(entry.get('complete')))
+                check=order_capture.evaluate_change(change.get('table'),entry.get('before'),entry.get('after'),[change['field']],workspace,value.get('shop_id'),complete=bool(entry.get('complete')),order=full_order)
                 change['evidence_check']=check
                 change['policy']='已批准自动更新' if check['allowed'] else '尚未核验' if check['status']=='missing_evidence' else '本次需确认'
             from app.database_change_plan import group_changes, rules
@@ -268,6 +271,10 @@ def _inbox(workspace):
             progress_options=progress.get('rule_options') if progress.get('source_hash')==rows[-1]['source_hash'] and progress.get('status') in ('ready','needs_input') and progress.get('policy_scope_protocol')=='common-evidence-v1' else None
             rows[-1]['rule_options']=progress_options if progress_options is not None else rules(rows[-1]['grouped_comparison'],value.get('shop_id'),workspace,contexts=contexts)
             row=rows[-1]
+            if kind in ('financial_decision','affiliate_order_decision'):
+                row['rule_options']=[]
+                row['error_code']=value.get('code')
+                row['cause']=value.get('message') or {'RAW_CONTENT_CHANGED':'同一笔结算流水的内容发生变化。','SKU_PROJECTION_CHANGED':'订单的 SKU 结算明细发生变化。','SKU_NATIVE_STATEMENT_MISMATCH':'结算流水与 SKU 净额不一致。'}.get(value.get('code'),'财务明细需要核对。')
             progress=row.get('resolution') or {}
             if progress.get('verified'):
                 # History is an immutable snapshot, never a live editable card.
@@ -284,11 +291,15 @@ def _inbox(workspace):
             row['attempts']=attempts(workspace,row['id'],generation) if generation else []
             if row.get('request') and (row['request'].get('source_hash') not in (row['source_hash'],progress.get('source_hash')) or ((row['observation'] or {}).get('previous_event_id') and row['request'].get('created_at',0)<(row['observation'] or {}).get('first_seen_at',0))):row['request']=None
             status=(row.get('resolution') or {}).get('status')
-            if row['source_kind']=='order_capture':
+            if row['source_kind'] in ('order_capture','financial_decision','affiliate_order_decision'):
                 row['actions']=(['verify'] if status in ('verifying','applying','rechecking') or (progress.get('status')=='applied' and not progress.get('verified')) or (progress.get('writes_committed') and status!='ready') else
                                 ['apply','ignore','recheck','keep','custom'] if (row.get('recommended_plan') or {}).get('can_apply') else ['recheck','keep','custom'])
                 if status in ('partial','failed') and progress.get('writes_committed'):row['actions']=['verify','recheck','custom']
             else:row['actions']=['keep','custom'] if row.get('requires_decision') else []
+            if kind in ('financial_decision','affiliate_order_decision'):
+                row['actions']=[a for a in row['actions'] if a!='ignore']
+                if value.get('status')!='pending':row['actions']=['keep']
+            if progress.get('writes_committed'):row['actions']=['verify']
             if progress.get('writes_committed') and (progress.get('checks') or {}).get('data_verified') and (progress.get('checks') or {}).get('rule_saved') and not (progress.get('checks') or {}).get('rule_loaded') and not progress.get('verified'):
                 row['actions'].append('cancel_rule')
             if not row['active']:
@@ -319,6 +330,7 @@ def request(workspace,key,source_hash,choice,note):
         if any(r.get('origin_id')==key for r in archives(workspace)):raise ValueError('此事件已归档，不能再次执行')
         raise LookupError('通知不存在')
     if not current.get('requires_decision',True):raise ValueError('同步故障无需提交数据更新决定，请查看失败原因和调度状态')
+    if (current.get('resolution') or {}).get('writes_committed'):raise ValueError('已提交，请先核验结果')
     if not current['active'] or current['source_hash']!=source_hash:raise ValueError('原事件已变化，请刷新后确认')
     from app import database_requests
     from uuid import uuid4

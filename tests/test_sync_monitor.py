@@ -111,3 +111,36 @@ def test_transaction_rollback_does_not_count_an_outcome():
             raise RuntimeError('rollback')
     assert store.list_records('sync_health') == []
     assert store.list_records('sync_outcome') == []
+
+
+def test_switched_sources_use_only_current_alerts_and_keep_history():
+    from app import order_financial_summary as summary, affiliate_orders as aff, order_ledger as raw
+    for i in range(10):
+        outcome(i,pipeline='order_poll')
+        outcome(i,source='finance')
+        outcome(i,source='affiliate')
+        outcome(i,source='videos')
+        outcome(i,shop='2')
+    store.save(dict(id=summary.cutover_id('default','1'),shop_id='1',status='active'),'order_summary_cutover')
+    store.save(dict(id=raw.digest(['default','1','affiliate_cutover']),shop_id='1',status='active',policy=aff.POLICY),'affiliate_order_cutover')
+    assert [a['source'] for a in monitor.active('default',['1'])]==['videos']
+    assert len(monitor.active('default',['2']))==1
+    assert len(store.list_records('sync_alert'))==5
+    cfg=dict(id='job',kind='orders',shop_id='1',last_clean_at=50,status='failed')
+    store.save(cfg,'capture_schedule')
+    for i in range(2):
+        store.save(dict(id=str(i),kind='orders',shop_id='1',schedule_id='job',code='NETWORK_UNAVAILABLE',
+                        status='active',created_at=60+i,detail='secret'),'capture_sync_alert')
+    alerts=[a for a in monitor.active('default',['1']) if a['pipeline']=='capture']
+    assert len(alerts)==1 and alerts[0]['last_success_at']==50 and alerts[0]['id']=='1'
+    assert 'secret' not in str(alerts)
+    store.save({**cfg,'last_clean_at':70,'status':'completed'},'capture_schedule')
+    assert [a['source'] for a in monitor.active('default',['1'])]==['videos']
+
+
+def test_excluded_metrics_are_not_sync_failures():
+    unit=dict(shop_id='1',source='performance',period='current',start_date='2026-11-01',end_date='2026-11-01')
+    key=sources.identity(unit)
+    job=dict(id='test',status='partial',completed=[key],partial_sources=[key],excluded_from_order_period=[key])
+    with store.db(write=True) as conn:monitor.record_job(conn,'default',job,[unit])
+    assert not store.list_records('sync_health')

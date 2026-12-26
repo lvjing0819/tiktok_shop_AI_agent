@@ -2,6 +2,8 @@ import asyncio
 import json
 import time
 import pytest
+
+pytestmark = pytest.mark.usefixtures("independent_reviewer_model")
 from fastapi.testclient import TestClient
 from app import harness, leader, model, store, execution_context
 from app.main import app
@@ -56,7 +58,7 @@ def test_plan_execute_handoff_telemetry_and_scoped_trace(setup):
     assert run['status']=='completed' and len(calls)==2
     assert run['finalization_status']=='completed' and run['final_delivery']['source_steps']==['s1','s2']
     assert calls[1][1]['value']=='one'
-    assert run['usage']=={'model_calls':3,'tool_calls':2,'remote_calls':2,'reported_tokens':75,'unreported_usage_calls':0}
+    assert run['usage']=={'model_calls':6,'tool_calls':2,'remote_calls':2,'reported_tokens':78,'unreported_usage_calls':0}
     traces=client.get('/api/operations/'+run['id']+'/traces').json()
     assert len(traces)==2 and all(t['status']=='completed' and t['duration_ms']>=0 for t in traces)
     assert client.get('/api/operations/'+run['id'],headers={'X-Shop-ID':'other'}).status_code==404

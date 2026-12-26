@@ -1,5 +1,7 @@
 # 订单财务汇总表（2026-12-12 用户批准）
 
+联盟订单变更及财务查询状态以[数据库更新规则（2026-12-22）](database-update-rules.md)为准。达人改名仅限已确认的单笔订单。
+
 目标：订单创建日期归属的看板查询不再临时关联订单与财务原表。建立物理表
 `platform_order_financial_summaries_v1`，唯一键为工作区＋店铺ID＋订单ID。
 这张表区别于旧 `platform_order_financial_summaries_v2` 和新订单＋SKU汇总表。

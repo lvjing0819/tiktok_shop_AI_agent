@@ -3,6 +3,8 @@ import json
 import time
 from concurrent.futures import ThreadPoolExecutor
 import pytest
+
+pytestmark = pytest.mark.usefixtures("independent_reviewer_model")
 from fastapi.testclient import TestClient
 from app import harness as h, store, model, execution_context, agent_artifacts as artifacts, agent_state, agent_maintenance as maintenance, memory
 from app.main import app
@@ -145,8 +147,10 @@ def test_committed_external_outcome_is_reused_and_unknown_outcome_is_blocked(env
 def test_output_contract_rejects_invalid_completed_result(env,monkeypatch):
     async def bad(*a):return {'status':'completed','data':{},'summary':'bad'}
     monkeypatch.setattr(h,'registry',lambda:Registry([Tool('test.read','read',('product',),{'type':'object'},bad,output_schema={'type':'object','required':['value']})]))
-    r=execute(create());assert r['status']=='failed'
-    assert not store.list_records('agent_artifact')
+    r=execute(create());assert r['status']=='waiting_input'
+    result=artifacts.load(r['steps']['a']['result'],'default')
+    assert result['data']['sandbox_observation']['code']=='INVALID_OUTPUT'
+    assert not any(v['status']=='completed' for v in store.list_records('agent_call'))
 
 
 def age_run(run,days):

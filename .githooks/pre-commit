@@ -1,0 +1,5 @@
+#!/bin/sh
+set -eu
+python=.venv/bin/python
+if [ ! -x "$python" ]; then python=python3; fi
+exec "$python" -B scripts/doc_guard.py check --staged

@@ -1,5 +1,7 @@
 # TikTok Shop AI Agent 工作台
 
+**A-Brain 新会话**　先看[模块入口](AGENTS.md)，按当前任务选择一页。另见[项目架构](docs/guide/architecture.md)、[六张业务表](docs/guide/database.md)、[历史决策](docs/guide/decisions.md)和[开发与交接模板](docs/guide/development.md)。下文包含早期版本记录。
+
 基于 **LangGraph + FastAPI + React + 阿里云百炼** 的本地运营应用。v0.8 在真实 Shop / Ads / Social 只读连接基础上，加入 **Leader + 选品、商品运营、内容、广告四个业务 Agent**、轻量业务 Harness，以及库存、订单、财务看板。
 
 ## A-Brain 工作台

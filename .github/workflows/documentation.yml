@@ -1,0 +1,26 @@
+name: A-Brain documentation
+on:
+  pull_request:
+    branches: ['feature/data-sync-notifications-finance-20261216']
+  push:
+    branches: ['feature/data-sync-notifications-finance-20261216']
+permissions:
+  contents: read
+jobs:
+  check:
+    name: A-Brain documentation guard
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Check module documentation and rule index
+        env:
+          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: |
+          if [[ "$BASE" =~ ^0+$ ]] || ! git cat-file -e "$BASE^{commit}" 2>/dev/null; then
+            BASE=$(git rev-parse HEAD^ 2>/dev/null || git hash-object -t tree /dev/null)
+          fi
+          python3 -B scripts/doc_guard.py check --base "$BASE"
+          python3 -B -m unittest discover -s tests -p test_doc_guard.py

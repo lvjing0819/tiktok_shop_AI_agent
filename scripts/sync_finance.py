@@ -13,7 +13,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 from dotenv import load_dotenv
 load_dotenv(ROOT / '.env')
-from app import analytics_sources, finance_capture_sync, store, shop_api
+from app import analytics_sources, native_finance_sync, finance_capture_sync, store, shop_api
 
 
 async def run(args):
@@ -37,7 +37,7 @@ async def run(args):
                 limits=httpx.Limits(max_connections=args.concurrency, max_keepalive_connections=args.concurrency)) as client:
             client_token = shop_api.request_client.set(client)
             try:
-                state = await finance_capture_sync.sync_shop(args.workspace, shop['id'], progress=progress, concurrency=args.concurrency, refresh=args.refresh, raw_only=args.raw_only)
+                state = await native_finance_sync.sync_shop(args.workspace, shop['id'], progress=progress, concurrency=args.concurrency, refresh=args.refresh, raw_only=args.raw_only)
             finally:
                 shop_api.request_client.reset(client_token)
         return state['status']

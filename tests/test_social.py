@@ -6,6 +6,8 @@ from contextlib import asynccontextmanager
 from urllib.parse import parse_qs, urlparse
 import httpx
 import pytest
+
+pytestmark = pytest.mark.usefixtures("independent_reviewer_model")
 from cryptography.fernet import Fernet
 from fastapi.testclient import TestClient
 from mcp.types import ListToolsResult, Tool, CallToolResult

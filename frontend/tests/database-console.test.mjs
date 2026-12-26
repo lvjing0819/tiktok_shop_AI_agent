@@ -359,3 +359,21 @@ test('missing evidence triggers at most one read-only recheck and never automati
  const calls=logs.filter(x=>x.path.endsWith('/resolve'));assert.equal(calls.length,1);assert.equal(calls[0].body.action,'recheck');
  assert.equal(calls.some(x=>x.body.action==='apply'),false);
 });
+
+test('financial and affiliate decisions share analysis, explicit single-record confirmation and audit lock',async t=>{
+ for(const source_kind of ['financial_decision','affiliate_order_decision']){
+  await t.test(source_kind,async child=>{
+   const {d,click,logs}=await render(child,'notifications',{source_kind,actions:['apply','recheck','keep','custom'],recommended_plan:{can_apply:true},resolution:{status:'ready',plan_id:'bound',source_hash:'hash',analysis:{text:'请核对本次变化'}}});
+   assert.match(d.body.textContent,/请核对本次变化/);
+   assert.doesNotMatch(d.body.textContent,/更新并采纳勾选规则|确认忽略本次变化/);
+   assert.equal(logs.filter(x=>x.body?.action==='apply').length,0);
+   await click('确认仅更新这笔记录');
+   assert.deepEqual(logs.filter(x=>x.body?.action==='apply').map(x=>x.body.plan_id),['bound']);
+  });
+  await t.test(source_kind+' review pending',async child=>{
+   const {d}=await render(child,'notifications',{source_kind,actions:['verify'],resolution:{status:'verifying',writes_committed:true,review_pending:true}});
+   assert.match(d.body.textContent,/审核 Agent/);
+   assert.doesNotMatch(d.body.textContent,/确认仅更新这笔记录|暂不处理|生成我的处理方案/);
+  });
+ }
+});

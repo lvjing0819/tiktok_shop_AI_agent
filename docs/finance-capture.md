@@ -1,14 +1,12 @@
-# 财务原始记录与订单SKU汇总（2026-12-09用户批准）
+# 财务原始流水与订单 SKU 汇总
 
-## 两张新表
+联盟订单变更及财务查询状态以[数据库更新规则（2026-12-22）](database-update-rules.md)为准。达人改名仅限已确认的单笔订单。
 
-`platform_financial_records_v1` 保存完整API业务数据，主键为 workspace＋shop_id＋source＋source_id。
+## 当前存储与写入范围
 
-来源标识分别为：statement（结算单概览，source_id=平台结算单ID）、statement_transaction（结算单流水，source_id=平台流水ID）、order_financial（订单财务完整返回，source_id=订单ID）。source/source_id 是本地管理字段，不是伪造API表头。原始字段不重命名、不删零值、不把未知记录强行合并。
+`platform_financial_records_v1` 每条平台流水一行，唯一键为 workspace＋shop_id＋平台流水 id（`transactions[].id`）。原始结算、赔付和其他调整分别保留。只用 `app/raw_financial_records.py` 写入。不存结算单总账或整笔订单财务快照，不设 source 或 source_id。按同店 statement_id 关联结算单的 payment_id、payment_time，保留缺失情况和平台原始正负号。
 
-sealed 内 record 保存对应接口的原始业务对象；流水另存完整父级 context（只剥离已逐条保存的 transactions 列表），以保留币种、结算单生成时间、全部账单汇总和额外返回字段。分页next_page_token保留在原始context，但不作为业务内容变化依据。code/message属于网关传输结果，request_id保存在同步任务，不作为业务唯一键或内容校验依据。
-
-查询表时必须带 source，不能将结算单合计、流水金额与订单财务金额混加。源记录无对应订单的流水仍完整保存，不擅自绑定订单。赔付通过原始adjustment_order_id关联订单，不自动分摊到SKU；不把结算单生成时间改名为赔付发生时间。
+结算单重新归集时遵循[财务关联核验规则](sku-statement-reconciliation.md)。下文的 SKU 分类规则用于生成汇总，不能据此自动改写已经存在的金额。
 
 `platform_order_sku_financial_summaries_v1` 一行代表一个订单SKU，唯一键 workspace＋shop_id＋order_id＋sku_id。字段：order_create_time、currency、product_name、sku_name、quantity、base_revenue_amount、base_fee_tax_amount、base_shipping_cost_amount、base_settlement_amount、base_statement_id、adjustment_amount、adjustment_type、adjustment_statement_id、adjustment_details、net_settlement_amount。status/source_hash/calculated_at 是本地质量与追溯字段。金额用十进制字符串保存，计算使用Decimal，不使用浮点累加。
 
@@ -30,9 +28,10 @@ sealed 内 record 保存对应接口的原始业务对象；流水另存完整�
 
 ## 原始变化与通知
 
-同业务唯一键且内容相同跳过；内容不同不覆盖旧值，候选原文及前后值加密保存在records_v2/financial_decision，并将该订单原有汇总标为review防止误用。事件ID按业务键＋规则＋证据哈希确定，相同事件重试不重复新增。订单同步获批的update_time/sku_image例外不适用于财务。
+同一流水键且内容相同则跳过。内容不同保留原值，保存差异证据并提交确认。未知交易类型保留 API 原值，不自行归类。新的流水 ID 不足以证明多了一笔收入。核验失败时说明具体差异、影响和下一步。通知归档须有本次处理结果和核验证据。
 
-首次出现未知交易类型只保存原值并提交确认，不改分类。未知订单关联保留原字段。财务待决策记录已可通过只读接口查询；项目内铃铛和批准入口仍未开发，不能把本次存储事件声称为已接通通知UI。
+<details>
+<summary>历史同步边界（旧混存写入已停用，以下命令不可执行）</summary>
 
 ## 同步边界
 
@@ -52,6 +51,8 @@ sealed 内 record 保存对应接口的原始业务对象；流水另存完整�
 
 只读接口（沿用工作区认证）：/api/finance-data/records、/sku-summaries、/decisions、/sync-status。API服务需要重新加载代码才可访问新路由；同步CLI无需重启服务。
 
+
+</details>
 
 ## 实际读取故障处理
 
@@ -83,6 +84,9 @@ sealed 内 record 保存对应接口的原始业务对象；流水另存完整�
 实际重查：586739596472977289基础17.77、后补运费-0.24、净额17.53 MYR；586521992374749159红色SKU基础-2.71、后补退货运费-4.98、净额-7.69 MYR，订单其他SKU另计。未知费用结构或更多调整组合仍需用户确认。当前策略2026-12-09-finance-explicit-shipping-adjustment-v8。
 
 
+<details>
+<summary>历史定时方案（已暂停，禁止用旧同步器恢复）</summary>
+
 ## 财务原始记录与SKU汇总每日12点联动更新（2026-12-09用户授权）
 
 用户先指定原始记录表每日12点更新，随后明确要求订单＋SKU财务汇总表也同一时间更新。最终时间规则为北京时间Asia/Shanghai每天12:00触发所有已授权店铺；用户随后授权接入项目内app.capture_scheduler后台（见capture-scheduler.md）：实时重新读取全历史结算单、流水、订单财务原文，在原文与条数/金额校验通过后按已批准规则生成或更新SKU汇总。共用本次API返回，不为两张表重复启动两轮全量请求。
@@ -94,3 +98,9 @@ sealed 内 record 保存对应接口的原始业务对象；流水另存完整�
 继续遵守无结算单仅回执、相同业务键同内容跳过、不同内容保留旧值及加密证据并请求用户确认；未批准的原文变化不自动覆盖，也不用于更新SKU金额，被影响的旧汇总标为review。未知类型/身份/汇总结构继续确认，不能借每日更新放宽金额或归类规则。
 
 12:00是任务触发时间，不是完成承诺。结束后核对本次run_id的全部分页/订单任务、原始记录数、SKU汇总、暂缓/失败及新增待决策事件。现由项目内capture_scheduler后台触发，启动与交接见capture-scheduler.md；保留原Codex配置作为暂停的回退任务，看板数据源不因此改变。
+
+</details>
+
+## 零元运费调整（2026-12-22）
+
+同一订单同一 SKU 有一条明确基础及一条补充记录时，若补充记录的收入、费用税费、相关拆分、运费合计及净额均为 0，同时实际运费为负、运费优惠为正且完全抵消，其他运费项均为零，则保留一条金额为 0 的 SHIPPING_ADJUSTMENT 及对应结算单 ID。若 supplementary_component 有非零拆分，仅接受与上述两项分别一致的 customer_shipping_fee_offset_amount 和 platform_shipping_fee_discount_amount，禁止重复累计。数量沿用基础，净额不变，原始流水各自保留。拆分矛盾、额外费用或多条不明确的调整仍须确认。

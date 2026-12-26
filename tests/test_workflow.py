@@ -37,8 +37,12 @@ def test_approval_restart_and_idempotency(client):
     process_one()
     result=client.get('/api/tasks/'+task_id).json()
     assert result['listing_id']=='mock-'+task_id
-    assert result['status']=='published'
-    assert client.post(f'/api/tasks/{task_id}/review',json=payload).json()['listing_id']==result['listing_id']
+    assert result['status']=='review_failed'
+    assert result['completion_review']['verdict']=='unavailable'
+    repeated=client.post(f'/api/tasks/{task_id}/review',json=payload)
+    assert repeated.status_code==202 and repeated.json()['listing_id']==result['listing_id']
+    assert repeated.json()['status']=='review_failed'
+    assert client.post(f'/api/tasks/{task_id}/review',json={'approved':False,'version':1}).status_code==409
     assert not process_one()
 
 
@@ -153,7 +157,9 @@ def test_real_worker_process_restart(client):
     assert client.get('/api/tasks/'+task_id).json()['status']=='awaiting_review'
     client.post(f'/api/tasks/{task_id}/review',json={'approved':True,'version':1})
     subprocess.run([sys.executable,'-m','app.worker','--once'],check=True,timeout=30)
-    assert client.get('/api/tasks/'+task_id).json()['status']=='published'
+    finished=client.get('/api/tasks/'+task_id).json()
+    assert finished['status']=='review_failed'
+    assert finished['completion_review']['verdict']=='unavailable'
 
 
 def test_bailian_request_contract(monkeypatch):

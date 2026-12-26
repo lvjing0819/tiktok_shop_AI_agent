@@ -73,6 +73,17 @@
       "missing": "尚未核验：缺少取消状态、实际发起方或所选取消字段。",
       "evidence_description": "已取消状态、实际取消发起方和本次所选取消字段；不额外要求未选字段。"
     },
+    "buyer_cancel_cleared_on_collection": {
+      "name": "买家申请取消后实际揽收",
+      "requires": ["id","create_time","status","collection_time","update_time","cancel_time","cancel_reason","cancellation_initiator","line_items[].id","line_items[].sku_id","line_items[].cancel_user","line_items[].cancel_reason","line_items[].display_status"],
+      "evidence_description": "同一订单从待揽收转为运输中，补齐揽收时间，订单及全部商品明细同时清除买家取消信息，且未实际取消。按平台最新值更新并保留历史。"
+    },
+    "matched_cancellation": {
+      "name": "订单和全部商品明细取消信息一致",
+      "initiators": ["BUYER", "SYSTEM"],
+      "evidence_description": "订单已取消，发起方为买家或系统，取消时间和原因完整，全部商品明细的取消人和原因与订单一致。",
+      "requires": ["status", "cancel_reason", "cancel_time", "cancellation_initiator", "line_items[].cancel_user", "line_items[].cancel_reason"]
+    },
     "capability": {
       "name": "程序规则加载检查",
       "source": "synthetic_capability_test",

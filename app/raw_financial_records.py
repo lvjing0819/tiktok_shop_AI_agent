@@ -17,6 +17,8 @@ records=Table(TABLE,store.metadata,
     Column('sealed',Text,nullable=False),Column('content_hash',String(64),nullable=False),
     Column('observed_at',Float,nullable=False))
 Index('ix_finance_record_order',records.c.workspace,records.c.shop_id,records.c.order_id)
+LINK_INDEXES = [Index('ix_finance_record_'+field, records.c.workspace, records.c.shop_id, records.c[field])
+                for field in ('adjustment_order_id','associated_order_id')]
 Index('ix_finance_record_statement',records.c.workspace,records.c.shop_id,records.c.statement_id)
 
 
@@ -66,3 +68,41 @@ def insert(conn,workspace,shop_id,statement_id,transaction,context,statement):
         return 'review'
     conn.execute(records.insert().values(**values))
     return 'inserted'
+
+
+def sync_transaction(conn, workspace, shop_id, statement, context, tx, removed):
+    """Only a verified move may replace an existing native statement reference."""
+    from app.sku_statement_reconciliation import comparable
+    from app import audit_ledger
+    from sqlalchemy import update
+    values = prepare(workspace, shop_id, statement['id'], tx, context, statement)
+    key = raw.key_clause(records, workspace, shop_id, id=values['id'])
+    current = conn.execute(select(records).where(*key).with_for_update()).mappings().first()
+    if current is None or current['statement_id'] == statement['id']:
+        result = insert(conn, workspace, shop_id, statement['id'], tx, context, statement)
+    else:
+        old = raw.unseal(current['sealed'])
+        old_id = current['statement_id']
+        evidence = removed.get(old_id)
+        stamp = old['context'].get('create_time')
+        if not (evidence and 0 <= time.time()-evidence['checked_at'] <= 600
+                and tx['id'] not in evidence['ids']
+                and stamp and stamp == statement.get('statement_time') == context.get('create_time')
+                and current['currency'] and current['currency'] == values['currency']
+                and raw.digest(comparable(tx, old['record'])) == raw.digest(old['record'])):
+            return insert(conn, workspace, shop_id, statement['id'], tx, context, statement)
+        identity = raw.digest([workspace,shop_id,tx['id'],current['content_hash'],values['content_hash']])
+        if store.get(identity,'native_statement_history',workspace,conn):
+            raise raw.LedgerError('已处理过的流水关联再次出现，需确认')
+        history = dict(id=identity,shop_id=shop_id,transaction_id=tx['id'],old_statement_id=old_id,
+                       statement_id=statement['id'],updated_at=time.time(),policy='native-relink-v1',
+                       sealed=raw.seal({'before':dict(current),'after':values,'evidence':evidence}))
+        store.put(conn,'native_statement_history',history,workspace)
+        audit_ledger.append(conn,workspace,'native_statement_history',identity,{'action':'relink','transaction_id':tx['id']})
+        conn.execute(update(records).where(*key,records.c.content_hash==current['content_hash']).values(**values))
+        result='relinked'
+    if result in ('inserted','relinked'):
+        saved=conn.execute(select(records).where(*key)).mappings().one()
+        if any(saved[k]!=v for k,v in values.items() if k not in ('observed_at','sealed')) or raw.unseal(saved['sealed'])!=raw.unseal(values['sealed']):
+            raise raw.LedgerError('原始流水回读不一致')
+    return result

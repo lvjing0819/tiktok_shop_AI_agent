@@ -165,3 +165,52 @@ def test_read_only_acceptance_compares_native_values_payment_and_page_count():
         c.execute(ledger.records.update().values(payment_time=999))
     result=audit()
     assert result['native_or_payment_mismatches'][0]['fields']==['payment_time']
+
+
+def test_native_import_page_failure_rolls_back_earlier_rows(tmp_path, monkeypatch):
+    importer=Importer('w',tmp_path,100,{})
+    first,ctx,pay=inputs()
+    second=copy.deepcopy(first);second['id']='101'
+    ctx.update(total_count=2,transactions=[first,second],next_page_token='')
+    async def request(*args):return {'code':0,'data':ctx}
+    importer.request=request
+    original=ledger.insert
+    def fail_second(conn,workspace,shop,statement,row,*rest):
+        if row['id']=='101':raise RuntimeError('injected page write failure')
+        return original(conn,workspace,shop,statement,row,*rest)
+    monkeypatch.setattr(ledger,'insert',fail_second)
+    with pytest.raises(RuntimeError,match='injected page write failure'):
+        asyncio.run(importer.flows('10',pay))
+    with store.db() as c:
+        assert c.execute(select(func.count()).select_from(ledger.records)).scalar_one()==0
+        assert c.execute(select(func.count()).select_from(old.summaries)).scalar_one()==0
+
+
+def test_native_import_duplicate_page_ids_are_rejected_before_writing(tmp_path):
+    importer=Importer('w',tmp_path,100,{})
+    row,ctx,pay=inputs()
+    ctx.update(total_count=2,transactions=[row,copy.deepcopy(row)],next_page_token='')
+    async def request(*args):return {'code':0,'data':ctx}
+    importer.request=request
+    with pytest.raises(raw.LedgerError,match='分页ID重复'):
+        asyncio.run(importer.flows('10',pay))
+    with store.db() as c:
+        assert c.execute(select(func.count()).select_from(ledger.records)).scalar_one()==0
+
+
+def test_relink_requires_verified_removal_and_exact_zero_exception():
+    import time
+    tx,ctx,bill=inputs()
+    new=copy.deepcopy(tx)
+    new['fee_tax_breakdown']['fee']['small_order_fee_amount']='0'
+    proof={'30':{'ids':[],'checked_at':time.time()}}
+    with store.db(write=True) as c:
+        ledger.insert(c,'w','10','30',tx,ctx,bill)
+        def apply(row,evidence):
+            return ledger.sync_transaction(c,'w','10',dict(bill,id='31',statement_time=200),dict(ctx,id='31'),row,evidence)
+        assert apply(new,{})=='review'
+        assert apply(dict(new,settlement_amount='1'),proof)=='review'
+        assert apply(new,proof)=='relinked'
+        assert apply(new,proof)=='unchanged'
+        assert c.execute(select(ledger.records.c.statement_id)).scalar_one()=='31'
+    assert len(store.list_records('native_statement_history','w'))==1

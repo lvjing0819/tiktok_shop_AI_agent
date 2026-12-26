@@ -189,3 +189,23 @@ test('source details identify the affiliate physical table and daily capture cut
  assert.match($('coverageContent').textContent,/数据截至/);
  assert.doesNotMatch($('coverageContent').textContent,/来源请求/);
 });
+
+test('order-period exclusions are not failed refreshes',async t=>{
+ const {$}=await app(t,(data,url)=>{
+  if(url.pathname.endsWith('/dashboard')){
+   const c=data.shops[0].current.coverage;
+   for(const key of ['orders','finance','affiliate'])c[key].status='complete';
+   for(const key of ['performance','videos'])Object.assign(c[key],{status:'partial',unavailable_reason:'无法归属订单创建期'});
+  }
+  return data;
+ });
+ assert.match($('sourceSummary').textContent,/本期完整 3\/3/);
+ assert.match($('sourceSummary').textContent,/不适用订单创建期/);
+ assert.doesNotMatch($('dataStatus').textContent,/不同日期口径|部分来源未同步/);
+});
+
+test('empty first poll reuses the selected calendar report', async t => {
+ const {logs, timers, wait} = await app(t);
+ await wait(() => timers.size > 0);
+ assert.equal(logs.filter(r => r.url.pathname.endsWith('/dashboard')).length, 1);
+});

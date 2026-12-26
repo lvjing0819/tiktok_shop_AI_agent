@@ -4,6 +4,7 @@ Only statement transactions contribute money. Order-query snapshots and SKU
 summaries are evidence/detail, never another set of payments to add. No API calls.
 """
 import json
+from app.database_update_rules import RULES as UPDATE_RULES
 import time
 from collections import defaultdict
 from datetime import datetime
@@ -114,6 +115,19 @@ def active(workspace, shop_id, conn=None):
     return state.get('status') == 'active'
 
 
+def remember_query(conn, workspace, shop_id, order_id, status, observed_at, **evidence):
+    identity = raw.digest([workspace,shop_id,order_id])
+    previous = store.get(identity,'finance_query_state',workspace,conn) or {}
+    if previous.get('observed_at',0)>observed_at:return
+    state = dict(id=identity,shop_id=shop_id,order_id=order_id,status=status,
+                 observed_at=observed_at,**evidence)
+    if status==UPDATE_RULES['empty_outcome']:
+        state['last_empty_at']=observed_at
+    elif previous.get('last_empty_at'):
+        state['last_empty_at']=previous['last_empty_at']
+    store.put(conn,'finance_query_state',state,workspace)
+
+
 def mark_dirty(conn, workspace, shop_id, order_id):
     if not order_id: return
     identity = raw.digest([workspace, shop_id, order_id])
@@ -164,11 +178,15 @@ def rebuild(conn, workspace, shop, order_id, *, inspect_only=False):
                 raise SummaryError('SUMMARY_SKU_IDENTITY_CONFLICT')
         sku['quantity'] += line['unit_count']; sku['line_item_ids'].append(line['id'])
     if set(sku_finance) - set(skus): raise SummaryError('SUMMARY_FINANCIAL_SKU_NOT_IN_ORDER')
-    records = conn.execute(select(finance_capture.records).where(*raw.key_clause(finance_capture.records,
-        workspace, shop_id),or_(finance_capture.records.c.order_id==order_id,
-        finance_capture.records.c.adjustment_order_id==order_id,finance_capture.records.c.associated_order_id==order_id))
-        .order_by(finance_capture.records.c.id)).mappings().all()
-    transactions = []; original_order = None; versions = [POLICY, FIELD_SPEC, shop,
+    # Use each scoped index separately. SQLite otherwise scans every shop
+    # transaction for every order. UNION counts a multiply linked row once.
+    tx_table=finance_capture.records
+    queries=[select(tx_table.c.id).where(*raw.key_clause(tx_table,workspace,shop_id),column==order_id)
+             for column in (tx_table.c.order_id,tx_table.c.adjustment_order_id,tx_table.c.associated_order_id)]
+    linked_ids=queries[0].union(*queries[1:])
+    records=conn.execute(select(tx_table).where(*raw.key_clause(tx_table,workspace,shop_id),
+                         tx_table.c.id.in_(linked_ids)).order_by(tx_table.c.id)).mappings().all()
+    transactions = []; versions = [POLICY, FIELD_SPEC, shop,
         header['content_hash'], [(v['line_item_id'], v['content_hash']) for v in lines],
         [(v['id'], v['content_hash']) for v in records],
         [(v['sku_id'], v['source_hash'], v['status']) for v in sku_rows]]
@@ -181,9 +199,11 @@ def rebuild(conn, workspace, shop, order_id, *, inspect_only=False):
         for name in ('revenue_amount', 'fee_tax_amount', 'shipping_cost_amount', 'adjustment_amount', 'settlement_amount'):
             if value.get(name) is not None and number(value[name]) is None:
                 raise SummaryError('SUMMARY_INVALID_AMOUNT:' + name)
+        from app.sku_statement_reconciliation import ZERO_PATHS
         unknown = set()
         for section in ('revenue_breakdown', 'fee_tax_breakdown', 'shipping_cost_breakdown'):
-            unknown.update(p for p in paths(value.get(section, {}), section) if p not in DETAIL_FIELDS)
+            unknown.update(p for p in paths(value.get(section, {}), section) if p not in DETAIL_FIELDS
+                           and not (p in ZERO_PATHS and path_value(value,p)=='0'))
         if unknown: raise SummaryError('SUMMARY_UNKNOWN_DETAIL_FIELDS:' + ','.join(sorted(unknown)))
         allowed = {'id', 'type', 'order_id', 'adjustment_id', 'adjustment_order_id', 'associated_order_id',
             'order_create_time', 'revenue_amount', 'fee_tax_amount', 'shipping_cost_amount',
@@ -200,42 +220,54 @@ def rebuild(conn, workspace, shop, order_id, *, inspect_only=False):
         if settled is None: raise SummaryError('SUMMARY_INVALID_SETTLEMENT_AMOUNT')
         if all(v is not None for v in parts) and sum(parts, Decimal(0)) != settled:
             raise SummaryError('SUMMARY_TRANSACTION_AMOUNT_MISMATCH')
-        if value.get('type') in ('PLATFORM_REIMBURSEMENT', 'LOGISTICS_REIMBURSEMENT') and \
+        if value.get('type') in finance_capture.COMPENSATION_TYPES and \
                 (any(v != Decimal(0) for v in parts[:3]) or parts[3] != settled):
             raise SummaryError('SUMMARY_REIMBURSEMENT_COMPONENTS_REQUIRE_REVIEW')
         transactions.append(tx)
     currencies = {v['currency'] for v in transactions}
     if len(currencies) > 1: raise SummaryError('SUMMARY_MULTIPLE_SETTLEMENT_CURRENCIES')
-    if original_order and currencies and original_order.get('currency') not in (None, next(iter(currencies))):
-        raise SummaryError('SUMMARY_FINANCE_SOURCE_CURRENCY_MISMATCH')
-    if original_order and number(original_order.get('order_create_time')) not in (None, Decimal(0), number(header['create_time'])):
-        raise SummaryError('SUMMARY_ORDER_CREATE_TIME_MISMATCH')
     ordinary = [r for r in transactions if r['type'] == 'ORDER']
     adjustments = [r for r in transactions if r['type'] != 'ORDER']
-    compensation = [r for r in adjustments if r['type'] in ('PLATFORM_REIMBURSEMENT', 'LOGISTICS_REIMBURSEMENT')]
+    compensation = [r for r in adjustments if r['type'] in finance_capture.COMPENSATION_TYPES]
     statement_ids = sorted({r['statement_id'] for r in transactions})
     details = lambda rows: [{'type': r['type'], 'amount': r['settlement_amount'],
         'adjustment_id': r.get('adjustment_id'), 'transaction_id': r['id'], 'statement_id': r['statement_id'],
         'settlement_time': r['statement_generated_at'], 'compensation_time': r['compensation_time']} for r in rows]
+    # Compare native ORDER flows to the SKU projection by statement. Reimbursements
+    # stay separate and never enter the SKU comparison or get added twice.
     check = 'not_available'
-    if ordinary and original_order:
-        expected_statements = {r.get('statement_id') for r in original_order.get('sku_transactions', [])}
-        flow_statements = {r['statement_id'] for r in ordinary}
-        if expected_statements == flow_statements and number(original_order.get('settlement_amount')) is not None:
-            check = 'matched' if number(total(r['settlement_amount'] for r in ordinary)) == number(original_order['settlement_amount']) else 'mismatch'
-        else: check = 'partial'
+    if ordinary and sku_finance:
+        bills = defaultdict(Decimal)
+        sku_bills = defaultdict(Decimal)
+        for tx in ordinary:
+            bills[tx['statement_id']] += finance_capture.amount(tx['settlement_amount'])
+        for sku in sku_finance.values():
+            base = finance_capture.amount(sku['base_settlement_amount'])
+            sku_bills[sku['base_statement_id']] += base
+            for adjustment in sku['adjustment_details'] or []:
+                value = finance_capture.amount(adjustment['amount'])
+                sku_bills[adjustment['statement_id']] += value
+                base += value
+            if base != number(sku['net_settlement_amount']):
+                raise SummaryError('SUMMARY_SKU_TOTAL_MISMATCH')
+        check = 'matched' if bills == sku_bills else 'mismatch'
     from app.analytics_sources import key
     scope = store.get(key('finance_capture_v1', workspace, shop_id), 'finance_capture', workspace, conn) or {}
     job = store.get(key(scope.get('run_id'), 'order', order_id), 'finance_order_job', workspace, conn) if scope.get('run_id') else None
-    adjustment_only = bool(transactions) and not ordinary and original_order is None and not sku_rows and job and job.get('status') == 'deferred'
+    query = store.get(raw.digest([workspace,shop_id,order_id]), 'finance_query_state', workspace, conn) or {}
+    outcome = (job or {}).get('status')
+    if outcome in (None,'queued','running'):outcome=query.get('status')
+    adjustment_only = bool(transactions) and not ordinary and not sku_rows and outcome==UPDATE_RULES['empty_outcome']
     if adjustment_only: check = 'adjustment_only'
-    finance_status = ('not_returned' if job and job.get('status') == 'deferred' else 'not_queried') if not transactions else 'observed_partial'
-    expected_skus = {str(r.get('sku_id')) for r in (original_order or {}).get('sku_transactions', [])}
-    valid_sku_snapshot = bool(expected_skus) and expected_skus == set(sku_finance) and \
-        (original_order or {}).get('total_count') == len((original_order or {}).get('sku_transactions', []))
-    if scope.get('status') == 'completed' and check == 'matched' and valid_sku_snapshot and all(r['status'] == 'ready' for r in sku_rows):
+    finance_status = 'observed_partial' if transactions else (
+        'not_returned' if outcome==UPDATE_RULES['empty_outcome'] else 'not_queried')
+    valid_sku_snapshot = (set(sku_finance)==set(skus) and bool(sku_finance) and
+        all(v['currency'] in currencies and v['quantity']==skus[k]['quantity'] for k,v in sku_finance.items()))
+    if scope.get('status') in ('completed','completed_with_reviews') and (
+            (check == 'matched' and valid_sku_snapshot) or adjustment_only):
         finance_status = 'complete'
-    if scope.get('status') == 'completed' and adjustment_only: finance_status = 'complete'
+    if outcome in ('retry','failed'): finance_status='query_failed'
+    if outcome=='review':finance_status='review'
     if check == 'mismatch' or any(r['status'] == 'review' for r in sku_rows): finance_status = 'review'
     cache = conn.info.get('summary_pending_decisions')
     if not cache or cache[0] is not conn.get_transaction():
@@ -250,7 +282,7 @@ def rebuild(conn, workspace, shop, order_id, *, inspect_only=False):
             for d in cache[1][workspace]):
         finance_status = 'review'
     versions.append(finance_status)
-    versions += [scope.get('run_id'), scope.get('status'), check]
+    versions.append(check)
     payment = order.get('payment') or {}
     values = dict(market=shop.get('region'), shop_timezone=zone, order_create_time=header['create_time'],
         order_create_date_local=created.date().isoformat(), order_create_hour_local=created.hour,
@@ -506,21 +538,51 @@ def activate(workspace,shop_id):
 
 def snapshot(workspace, shop_id, source, window, zone):
     if source not in ('orders', 'finance') or not active(workspace, shop_id): return None
+    return period_snapshots(workspace, shop_id, window, zone, (source,))[source]
+
+
+def period_snapshots(workspace, shop_id, window, zone, sources=('orders', 'finance'), *, coverage_only=False):
+    """Read an activated shop once per period. Never reuse rows across requests."""
     gate = store.get(cutover_id(workspace, shop_id), 'order_summary_cutover', workspace) or {}
     if gate.get('policy') != POLICY: raise SummaryError('SUMMARY_READER_POLICY_MISMATCH')
     from app.analytics_cache import limits
     lo, hi = limits(window, zone)
+    columns = set()
+    if 'orders' in sources and not coverage_only:
+        columns.update(('sealed_order', 'order_observed_at'))
+    if 'finance' in sources:
+        columns.add('finance_status')
+        if not coverage_only:
+            columns.update(('financial_record_count', 'order_id', 'settlement_currency',
+                'order_settlement_amount', 'revenue_amount', 'fee_tax_amount', 'shipping_cost_amount',
+                'financial_items', 'net_settlement_amount', 'statement_ids', 'finance_observed_at'))
+            columns.update(spec['column'] for spec in FIELD_SPEC)
     with store.db() as conn:
-        rows = conn.execute(select(summaries).where(*raw.key_clause(summaries, workspace, shop_id),
+        rows = conn.execute(select(*(summaries.c[name] for name in sorted(columns))).where(*raw.key_clause(summaries, workspace, shop_id),
             summaries.c.order_create_time >= lo, summaries.c.order_create_time < hi)).mappings().all()
         dirty = any(json.loads(v).get('shop_id') == shop_id for v, in conn.execute(select(store.records.c.payload).where(
             store.records.c.kind == 'order_summary_dirty', store.records.c.shop == workspace)))
         from app.analytics_sources import key
-        capture_kind = 'order_capture' if source == 'orders' else 'finance_capture'
-        capture_key = key('order_capture_v1' if source == 'orders' else 'finance_capture_v1', workspace, shop_id)
-        capture = store.get(capture_key, capture_kind, workspace, conn) or {}
-        fallback_time = capture.get('finished_at') or capture.get('to_time') or 0
-        review=retained_order_review(workspace,shop_id,capture,conn) if source=='orders' else None
+        captures = {}
+        for source in sources:
+            kind = 'order_capture' if source == 'orders' else 'finance_capture'
+            captures[source] = store.get(key(kind + '_v1', workspace, shop_id), kind, workspace, conn) or {}
+        review = (retained_order_review(workspace, shop_id, captures['orders'], conn)
+                  if 'orders' in sources and not coverage_only else None)
+    result = {}
+    for source, capture in captures.items():
+        complete = not dirty and capture.get('status') == 'completed' and (
+            source == 'orders' or all(r['finance_status'] in ('complete', 'not_returned') for r in rows))
+        if coverage_only:
+            result[source] = {'complete': complete}
+        else:
+            fallback = capture.get('finished_at') or capture.get('to_time') or 0
+            result[source] = _snapshot_rows(shop_id, source, window, rows, fallback, complete,
+                                            review if source == 'orders' else None)
+    return result
+
+
+def _snapshot_rows(shop_id, source, window, rows, fallback_time, complete, review):
     if source == 'orders':
         data = {'rows': [raw.unseal(r['sealed_order']) for r in rows]}
         stamp = min((r['order_observed_at'] for r in rows), default=fallback_time)
@@ -551,8 +613,7 @@ def snapshot(workspace, shop_id, source, window, zone):
             'date_basis': 'order_created_date_local_v2'}
         stamp = min((r['finance_observed_at'] for r in rows if r['finance_observed_at']), default=fallback_time)
     return {'shop_id': shop_id, 'source': source, 'storage': TABLE_NAME, 'data': data,
-        'complete': not dirty and capture.get('status') == 'completed' and
-            (source == 'orders' or all(r['finance_status'] in ('complete', 'not_returned') for r in rows)),
+        'complete': complete,
         'retrieved_at': stamp, 'evidence': [{'policy': POLICY}],
         'pending_order_reviews':[review] if review else [],
         'data_warning':review['message']+' 订单 '+review['order_id'] if review else None,

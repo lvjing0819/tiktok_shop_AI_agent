@@ -130,7 +130,7 @@ def test_conflict_appears_in_inbox_with_chinese_evidence_no_unrelated_order_butt
     result=inbox('default');notice=next(i for i in result['items'] if i['source_kind']=='affiliate_order_decision')
     assert notice['active'] and notice['business_key']=={'order_id':'1'}
     assert notice['title']=='联盟订单需要确认' and notice['comparison']
-    assert 'apply' not in notice['actions'] and 'recheck' not in notice['actions']
+    assert 'apply' not in notice['actions'] and 'recheck' in notice['actions'] and 'ignore' not in notice['actions']
     assert 'skus' in [v['field'] for v in notice['comparison']]
 
 
@@ -170,3 +170,54 @@ def test_different_workspaces_can_maintain_field_names_without_collisions():
     catalog.maintain_name('other',model.TABLE_NAME,'skus[].quantity','商品购买件数',current['version'])
     with catalog.names_scope('other'):assert catalog.label(model.TABLE_NAME,'skus[].quantity')=='商品购买件数'
     with catalog.names_scope('default'):assert catalog.label(model.TABLE_NAME,'skus[].quantity')=='商品数量'
+
+
+def test_approved_progression_readback_and_guard_existing_amounts():
+    old=order()
+    old['skus'][0]['price']={'amount':'22','currency':'MYR'}
+    ingest([page([old])])
+    new=copy.deepcopy(old);new['delivery_time']=200
+    new['skus'][0].update(settlement_status='SETTLED',actual_paid_commission={'amount':'2','currency':'MYR'})
+    assert ingest([page([new])])['updated']==1
+    assert ingest([page([new])])['unchanged']==1
+    assert raw.unseal(rows()[0]['sealed'])==new
+    assert len(store.list_records('affiliate_order_history'))==1
+    for field,value in [('actual_paid_commission',{'amount':'3','currency':'MYR'}),('actual_paid_commission',{}),
+                        ('creator_username','someone'),('settlement_status','To-SETTLE'),('quantity',2)]:
+        changed=copy.deepcopy(new);changed['skus'][0][field]=value
+        assert not ingest([page([changed])])['complete']
+        assert raw.unseal(rows()[0]['sealed'])==new
+
+
+def test_ineligible_and_zero_are_valid_but_mass_rename_and_wrong_currency_are_not():
+    old=order();old['skus'][0]['price']={'amount':'1','currency':'THB'}
+    new=copy.deepcopy(old)
+    new['skus'][0].update(settlement_status='INELIGIBLE',actual_commission_base={'amount':'0','currency':'THB'})
+    assert model.allowed_change(old,new)
+    new['skus'][0]['actual_commission_base']['currency']='MYR'
+    assert not model.allowed_change(old,new)
+    assert not model.allowed_change(old,order(skus=[sku(creator='new')]))
+
+
+def test_recent_overlap_can_refresh_values_but_cannot_fill_a_missing_history_scan():
+    with store.db(write=True) as conn:
+        w,s='default','10'
+        model.ingest(conn,w,s,[page([order()])],90,110,queried_at=2)
+        capture=dict(id=raw.digest([w,s,'affiliate_history']),shop_id=s,status='completed',policy=model.POLICY,
+                     started_at=1,finished_at=3,from_time=90,to_time=110,earliest_request_id='first')
+        store.put(conn,'affiliate_order_capture',capture,w)
+        model.ingest(conn,w,s,[page([{**order(),'delivery_time':120}])],95,105,queried_at=4)
+        assert model.readiness(w,s,conn)['ready']
+        store.put(conn,'affiliate_order_capture',{**capture,'to_time':111},w)
+        assert {'code':'AFFILIATE_HISTORY_GAP'} in model.readiness(w,s,conn)['blockers']
+
+
+def test_shared_rules_receipt_is_scoped_and_rejects_version_collision():
+    from app import database_update_rules as rules
+    with store.db(write=True) as conn:
+        rules.register(conn,'default')
+        rules.register(conn,'default')
+        assert not store.get(rules.RULES['version'],rules.KIND,'other',conn)
+        store.put(conn,rules.KIND,dict(id=rules.RULES['version'],rules={}))
+        with pytest.raises(ValueError):
+            rules.register(conn,'default')

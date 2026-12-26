@@ -1,0 +1,15 @@
+{
+  "version": "2026-12-22-v1",
+  "scope": "工作区内全部国家和店铺，按店铺、订单分别核验",
+  "forward": {"AWAITING PAYMENT":["To-SETTLE","SETTLED","INELIGIBLE"],"To-SETTLE":["SETTLED","INELIGIBLE"]},
+  "commission_fields": ["actual_commission_base","actual_paid_commission","actual_paid_shop_ads_commission"],
+  "empty_outcome": "deferred",
+  "items": [
+    {"name":"联盟订单 · 送达时间","field":"delivery_time","condition":"仅允许空值或 0 补为有效时间，不能早于下单时间。"},
+    {"name":"联盟订单 · 结算状态","field":"skus[].settlement_status","condition":"等待付款可转待结算、已结算或无资格。待结算可转已结算或无资格。"},
+    {"name":"联盟订单 · 实际佣金基数、标准佣金、广告佣金","field":"actual_commission_base / actual_paid_commission / actual_paid_shop_ads_commission","condition":"仅补空，金额非负且币种与商品一致。已有金额变动或清空需确认。"},
+    {"name":"联盟订单 · 达人用户名与归因","field":"creator_username","condition":"用户名变动、归因无法唯一匹配或其他未授权变化，保留原值并通知。"},
+    {"name":"订单财务汇总 · 查询结果","field":"finance_status","condition":"按订单保留查询证据。成功查无明细与未查询、查询失败分开记录，不按零元结算。"},
+    {"name":"订单财务汇总 · 部分核验","field":"finance_status / amount_check","condition":"同步结束后重核。普通流水须与 SKU 汇总一致。仅调整流水且确认无 SKU 明细时单独标记。冲突保留待确认。"}
+  ]
+}

@@ -14,7 +14,19 @@ def preserve_when_absent(table,field,after):
     return field in REGISTRY['common'].get('optional_preserve_when_absent',{}).get(table,[]) and field not in after
 
 
+def preserve_empty_tracking(before,after):
+    if before.get('tracking_number') not in (None,'') or after.get('tracking_number') not in (None,''):
+        return after
+    result=dict(after)
+    if 'tracking_number' in before:
+        result['tracking_number']=before['tracking_number']
+    else:
+        result.pop('tracking_number',None)
+    return result
+
+
 def changed_fields(table,before,after):
+    after=preserve_empty_tracking(before,after)
     return sorted(f for f in set(before)|set(after) if before.get(f)!=after.get(f) and not preserve_when_absent(table,f,after))
 
 

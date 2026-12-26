@@ -36,14 +36,14 @@ def role(arguments):
     if module=='app.summary_supervisor' and len(parts)==index+2:return 'summary'
     if module=='app.capture_scheduler' and (len(parts)==index+2 or parts[index+2:]==['--affiliate-only']):return 'capture'
     port=parts[parts.index('--port')+1] if '--port' in parts and parts.index('--port')+1<len(parts) else '8000'
-    if module=='uvicorn' and index+2<len(parts) and parts[index+2]=='app.main:app' and '--reload' not in parts and port=='8000':return 'api'
+    if module=='uvicorn' and index+2<len(parts) and parts[index+2]=='app.main:app' and '--reload' not in parts and port==SERVICES['api'][-1]:return 'api'
     return None
 
 
 def listening_pids():
-    result=subprocess.run(['/usr/sbin/lsof','-t','-iTCP:8000','-sTCP:LISTEN'],capture_output=True,text=True)
+    result=subprocess.run(['/usr/sbin/lsof','-t',f"-iTCP:{SERVICES['api'][-1]}",'-sTCP:LISTEN'],capture_output=True,text=True)
     if getattr(result,'returncode',0) not in (0,1) or (getattr(result,'returncode',0)==1 and getattr(result,'stderr','').strip()):
-        raise SystemExit('无法核查8000端口监听进程；没有终止任何进程。')
+        raise SystemExit('无法核查API 端口监听进程；没有终止任何进程。')
     return {int(p) for p in result.stdout.split() if p.isdigit()}
 
 
@@ -130,12 +130,12 @@ def ready(api_only=False):
     headers={'Authorization':'Bearer '+os.environ['APP_TOKEN']} if os.getenv('APP_TOKEN') else {}
     try:
         from app.runtime_health import disk_release
-        with urlopen(Request('http://127.0.0.1:8000/api/system/runtime',headers=headers),timeout=3) as response:
+        with urlopen(Request(f"http://127.0.0.1:{SERVICES['api'][-1]}/api/system/runtime",headers=headers),timeout=3) as response:
             info=json.load(response)
         expected=disk_release()
         if info.get('loaded_release')!=expected or info.get('expected_release')!=expected:return False
         if _expected_children.get('api') and info.get('api_pid')!=_expected_children['api']:return False
-        with urlopen(Request('http://127.0.0.1:8000/openapi.json',headers=headers),timeout=3) as response:
+        with urlopen(Request(f"http://127.0.0.1:{SERVICES['api'][-1]}/openapi.json",headers=headers),timeout=3) as response:
             paths=json.load(response).get('paths',{})
         required=('/api/operations/{key}/completion-review','/api/database/catalog','/api/database/notifications',
             '/api/database-sync/progress','/api/database-sync/retry','/api/system/runtime','/api/system/summary/retry',
@@ -156,6 +156,9 @@ def main():
     modes.add_argument('--capture-only',action='store_true',help='Only reload an idle order/finance scheduler; leave API and all Agent/invitation workers running')
     args=parser.parse_args()
     load_dotenv(ROOT/'.env')
+    port=os.getenv('API_PORT','8000')
+    if not port.isdigit() or not 1<=int(port)<=65535:raise SystemExit('API_PORT 无效')
+    SERVICES['api'][-1]=port
     targets=host_processes(api_only=args.api_only,capture_only=args.capture_only,**({'summary_only':True} if args.summary_only else {}))
     if args.capture_only:require_capture_idle()
     elif not args.summary_only:require_idle()
@@ -164,7 +167,7 @@ def main():
     if args.summary_only:targets=[(pid,kind) for pid,kind in targets if kind=='summary']
     if not args.capture_only and not args.summary_only:
         listeners=listening_pids()
-        if listeners-{pid for pid,kind in targets if kind=='api'}:raise SystemExit('8000端口存在未唯一核实的服务，没有终止任何进程。')
+        if listeners-{pid for pid,kind in targets if kind=='api'}:raise SystemExit('API 端口存在未唯一核实的服务，没有终止任何进程。')
     print(json.dumps({'services':[{'pid':pid,'role':kind} for pid,kind in targets],'check_only':args.check},ensure_ascii=False))
     if args.check:return
     for pid,_ in targets:

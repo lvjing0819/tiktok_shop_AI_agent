@@ -267,3 +267,44 @@ def test_simultaneous_workspaces_keep_independent_common_policies_and_receipts()
     assert runtime.runtime_id('10',workspace='w')!=runtime.runtime_id('10',workspace='other')
     assert store.get(runtime.runtime_id('10',workspace='w'),'order_policy_runtime','w')['version']==a['version']
     assert store.get(runtime.runtime_id('10',workspace='other'),'order_policy_runtime','other')['version']==b['version']
+
+
+def collection_pair():
+    before={'id':'1','create_time':100,'update_time':101,'status':'AWAITING_COLLECTION',
+            'cancellation_initiator':'BUYER','cancel_reason':'payment',
+            'line_items':[{'id':'11','sku_id':'101','cancel_user':'BUYER','cancel_reason':'payment','display_status':'AWAITING_COLLECTION'}]}
+    after={'id':'1','create_time':100,'update_time':104,'collection_time':102,'status':'IN_TRANSIT',
+           'line_items':[{'id':'11','sku_id':'101','display_status':'IN_TRANSIT'}]}
+    return before,after
+
+
+def test_confirmed_buyer_clearing_is_atomic_and_keeps_encrypted_history():
+    before,after=collection_pair()
+    with store.db(write=True) as c:
+        orders.persist(c,'w','10',before)
+        orders.persist(c,'w','10',after)
+    history=store.list_records('order_field_change','w')
+    assert len(history)==2 and all(r['policy']==orders.COLLECTION_CLEAR for r in history)
+    assert all(raw.unseal(r['sealed_change'])['before']['cancel_reason']=='payment' for r in history)
+
+
+@pytest.mark.parametrize('case',['cancel_time','wrong_sku','line_reason','missing_stamp','other_change','stale','seller'])
+def test_collection_does_not_allow_unrelated_changes(case):
+    before,after=collection_pair()
+    if case=='cancel_time':before['cancel_time']=101
+    if case=='wrong_sku':after['line_items'][0]['sku_id']='102'
+    if case=='line_reason':after['line_items'][0]['cancel_reason']='payment'
+    if case=='missing_stamp':del after['collection_time']
+    if case=='other_change':after['price']='22'
+    if case=='stale':after['update_time']=101
+    if case=='seller':before['cancellation_initiator']='SELLER'
+    conflict(before,after)
+    assert not store.list_records('order_field_change','w')
+
+
+def test_collection_deadline_only_fills_a_missing_timestamp():
+    rule={**field_rules.legacy_rule(),'id':'collection-deadline-fill-v1','mode':'fill_empty'}
+    def accepts(old,new):
+        return field_rules.matches(rule,catalog.ORDER,{'collection_due_time':old},{'collection_due_time':new})
+    assert accepts(None,123) and accepts('',123)
+    assert not any(accepts(a,b) for a,b in [(123,456),(123,None),(None,0),(None,True),(None,1.5)])

@@ -1,5 +1,6 @@
 """Evidence-bound, one-order notification resolution. No SQL supplied by users/models."""
-import time
+import time, asyncio
+from app import conflict_domains as domains, conflict_assistant as assistant
 from uuid import uuid4
 from sqlalchemy import select, update
 from app import store, order_capture as orders, order_ledger as raw,field_catalog
@@ -11,6 +12,9 @@ def source_hash(value):
     from app import completion_review as cr
     snapshot={k:value[k] for k in ('id','status','code','business_key','changed_fields',
         'review_id','message','detail','shop_id','table') if k in value}
+    if value.get('sealed_evidence'):
+        try:snapshot['evidence_digest']=cr.checksum(raw.unseal(value['sealed_evidence']))
+        except Exception:snapshot['evidence_digest']=cr.checksum(value['sealed_evidence'])
     if value.get('sealed_context'):
         try:snapshot['full_context']=cr.checksum({k:v for k,v in raw.unseal(value['sealed_context']).items() if k!='captured_at'})
         except Exception:snapshot['full_context']=cr.checksum(value['sealed_context'])
@@ -26,7 +30,7 @@ def public(value):
     if value.get('status') in ('rechecking','applying') and value.get('lease_until',0)<=time.time():
         value.update(status='interrupted',can_apply=False,message='上次操作已超时或中断，请重新核验；不会自动重发更新。')
     output={k:value[k] for k in ('id','plan_id','source_hash','status','message','updated_at','checked_at',
-        'recommendation','reason','impact','can_apply','changes','grouped_changes','rule_options','adopted_rule_ids','error_code','checks','verified','verified_at','writes_committed','warning','relevant_changes','attempt_id','event_generation','auto_updated_fields','policy_scope','policy_scope_protocol','evidence_checks') if k in value}
+        'analysis','review','review_pending','recommendation','reason','impact','can_apply','changes','grouped_changes','rule_options','adopted_rule_ids','error_code','checks','verified','verified_at','writes_committed','warning','relevant_changes','attempt_id','event_generation','auto_updated_fields','policy_scope','policy_scope_protocol','evidence_checks') if k in value}
     output['next_step']=next_step(value)
     output['execution_outcome']={'data':'verified' if (value.get('checks') or {}).get('data_verified') else 'written_pending_check' if value.get('writes_committed') else 'not_written',
         'rules':'loaded' if (value.get('checks') or {}).get('rule_loaded') else 'saved_pending_check' if (value.get('checks') or {}).get('rule_saved') else 'not_added'}
@@ -35,6 +39,9 @@ def public(value):
 
 def recommendation(event):
     progress = event.get('resolution') or {}
+    if event.get('source_kind') in (domains.AFF,domains.FIN):
+        return dict(recommendation=progress.get('recommendation') or '先重新查询平台记录并核对差异。',
+                    reason=progress.get('message'),impact=progress.get('impact') or '尚未修改数据。',can_apply=bool(progress.get('can_apply')))
     if not event.get('active') and progress.get('status')=='applied':
         return {'recommendation':'本次单次方案已执行，等待原同步任务复核整个区间。',
                 'reason':'已保存变更历史并安排原断点重试，当前不能认定整店同步已完成。',
@@ -107,7 +114,7 @@ def build_plan(before, order, workspace=None, shop_id=None):
             a,b=old['value'].get(field),new['value'].get(field)
             if a==b:continue
             safe=field_catalog.reviewable(old['table'],field,a) and field_catalog.reviewable(old['table'],field,b)
-            check=orders.evaluate_change(old['table'],old['value'],new['value'],[field],workspace,shop_id)
+            check=orders.evaluate_change(old['table'],old['value'],new['value'],[field],workspace,shop_id,order=order)
             if check['status'] in ('missing_evidence','identity_conflict'):supported=False
             allowed=check['allowed']
             supported &= safe or allowed
@@ -169,7 +176,7 @@ def relevant_conflicts(plan,local,order,auto_fields=None,workspace=None,shop_id=
     for effect in effect_rows(plan):
         ident=(effect['table'],effect['line_item_id'])
         for field,target in effect['after'].items():
-            if (effect['table'],effect['line_item_id'],field) in (auto_fields or set()) and orders.changes_allowed(effect['table'],db[ident],live[ident],[field],workspace,shop_id):
+            if (effect['table'],effect['line_item_id'],field) in (auto_fields or set()) and orders.changes_allowed(effect['table'],db[ident],live[ident],[field],workspace,shop_id,order=order):
                 continue
             if live[ident].get(field)!=target:
                 failures.append({'field':field,'label':field_catalog.label(effect['table'],field),'reason':'平台新值又发生变化','confirmed':field_catalog.visible(effect['table'],field,target),'latest':field_catalog.visible(effect['table'],field,live[ident].get(field))})
@@ -189,7 +196,7 @@ def automatic_effects(plan,local,order,auto_fields,workspace,shop_id):
         ident=(effect['table'],effect['line_item_id'])
         for field in list(effect['after']):
             if (effect['table'],effect['line_item_id'],field) not in auto_fields:continue
-            if not orders.changes_allowed(effect['table'],saved[ident],incoming[ident],[field],workspace,shop_id):continue
+            if not orders.changes_allowed(effect['table'],saved[ident],incoming[ident],[field],workspace,shop_id,order=order):continue
             latest=incoming[ident].get(field)
             if latest!=effect['after'][field]:adjusted.append(field)
             effect['before'][field]=saved[ident].get(field)
@@ -231,7 +238,20 @@ def verify(workspace,key):
         checks=dict(state.get('checks') or {})
         try:
             evidence=raw.unseal(state['sealed_effect'])
-            if not checks.get('data_verified'):
+            checks['data_verified']=False
+            if isinstance(evidence,dict):
+                if not domains.matches(conn,workspace,state,evidence):raise ValueError('回读与已确认方案不符，请核对数据。')
+                checks.update(data_verified=True,data_checked_at=time.time(),history_verified=True)
+            elif checks.get('ignored'):
+                from app.order_ignored_changes import key as ignore_key
+                ignored=store.get(ignore_key(state['shop_id'],state['order_id']),'order_ignored_change',workspace,conn)
+                if not ignored or ignored['decision_id']!=state['plan_id']:raise ValueError('忽略记录不匹配')
+                stored=raw.unseal(ignored['sealed'])
+                if not all(any(v['table']==r['table'] and v['line_item_id']==r['line_item_id'] and
+                    all(v['after'].get(k)==x for k,x in r['after'].items()) for v in stored) for r in evidence):
+                    raise ValueError('忽略范围不匹配')
+                checks.update(data_verified=True,data_checked_at=time.time())
+            else:
                 saved={(r['table'],r['line_item_id']):r['value'] for r in records(conn,workspace,state['shop_id'],state['order_id'])}
                 okay=all(all(saved[(r['table'],r['line_item_id'])].get(f)==v for f,v in r['after'].items()) for r in evidence)
                 checks.update(data_verified=okay,data_checked_at=time.time())
@@ -254,17 +274,31 @@ def verify(workspace,key):
             else:
                 checks.update(rule_saved=None,rule_loaded=None)
                 checks.pop('rule_version',None)
+            if not assistant.gate(conn,workspace,state,evidence,checks):return public(state)
             cancelled=checks.get('rule_cancelled')
             state.update(status='applied',verified=True,verified_at=time.time(),checks=checks,can_apply=False,
                 message=(('数据已核验；本次新增规则已取消，并确认停用。' if target else '数据已核验；已放弃本次规则请求，其他版本保持原样。') if cancelled else '数据已回读核验，新增规则已由同步程序确认加载。' if target else '本次数据已回读核验，未新增规则。'),warning=None)
             if checks.get('sync_scheduled') is False:state['message']+=' 后续订单调度未启用。'
             try:kind,source=current(workspace,key,None,conn)
             except LookupError:kind,source=None,{}
+            if checks.get('ignored'):
+                state.update(status='ignored',message='已核验本次忽略范围，保留原值。')
+            if isinstance(evidence,dict) and kind not in (domains.AFF,domains.FIN):raise ValueError('未找到对应的原始通知。')
+            if kind in (domains.AFF,domains.FIN):
+                if source_hash(source)!=state['source_hash']:raise ValueError('原事件已变化，请核查来源。')
+                if kind==domains.FIN:
+                    from app.order_financial_summary import mark_dirty,remember_query
+                    if evidence['domain']=='sku':
+                        remember_query(conn,workspace,state['shop_id'],state['order_id'],'completed',state['committed_at'],
+                                       origin='order_api',request_id=state.get('request_id'))
+                    mark_dirty(conn,workspace,state['shop_id'],state['order_id'])
+                source.update(status='resolved',resolved_at=time.time(),resolution_plan_id=state['plan_id'])
+                store.put(conn,kind,source,workspace)
             if kind=='order_capture' and source_hash(source)==state['source_hash']:
                 source.update(status='retry',changed_fields=None,sealed_conflict=None,sealed_context=None,error=None,resolution_plan_id=state['plan_id'])
                 store.put(conn,kind,source,workspace)
                 request_sync(conn,workspace,state['shop_id'])
-            for alert in store.list_records('capture_sync_alert',workspace):
+            for alert in store.list_records('capture_sync_alert',workspace) if kind=='order_capture' else ():
                 if (alert.get('shop_id')==state['shop_id'] and alert.get('code')=='ORDER_REVIEW_REQUIRED' and
                     ((alert.get('detail') or {}).get('business_key') or {}).get('order_id')==state['order_id'] and alert.get('status')=='active'):
                     alert.update(status='resolved',resolved_at=time.time(),resolution_plan_id=state['plan_id']);store.put(conn,'capture_sync_alert',alert,workspace)
@@ -286,7 +320,7 @@ def cancel_rule_request(workspace,key,expected):
         state=store.get(key,'database_resolution',workspace,conn)
         if not state:raise LookupError('处理记录不存在')
         if state.get('source_hash')!=expected or state.get('verified'):raise ValueError('处理状态已变化，请刷新')
-        if not state.get('writes_committed') or not (state.get('checks') or {}).get('data_verified') or not state.get('rule_target_version'):
+        if state.get('review_pending') or (state.get('checks') or {}).get('rule_loaded') or not state.get('writes_committed') or not (state.get('checks') or {}).get('data_verified') or not state.get('rule_target_version'):
             raise ValueError('只有数据已核验、规则仍未完成时才能放弃本次规则请求')
         policy=store.get(policy_id(state['shop_id'],workspace=workspace),'order_update_policy',workspace,conn) or {}
         if policy.get('version')==state['rule_target_version'] and policy.get('request_id')==(state.get('rule_origin_plan_id') or state.get('plan_id')):
@@ -297,16 +331,22 @@ def cancel_rule_request(workspace,key,expected):
         state.update(rule_target_version=target,adopted_rule_ids=[],attempt_id=str(uuid4()),action='cancel_rule',
             status='verifying',verified=False,verification_blocked=False,updated_at=time.time(),committed_at=time.time(),
             message='已放弃本次新增规则，核验数据保留；等待确认规则状态。')
+        assistant.freeze(state,raw.unseal(state['sealed_effect']),[])
         state.setdefault('checks',{}).update(rule_cancelled=True,rule_loaded=False)
         request_sync(conn,workspace,state['shop_id']);write_state(conn,workspace,state)
     return verify(workspace,key)
 
-async def act(workspace,key,expected,action,plan_id=None,adopt_rule_ids=None):
+async def act(workspace,key,expected,action,plan_id=None,adopt_rule_ids=None,*,automatic=False):
+    if automatic and action!='recheck':raise ValueError('后台仅允许生成方案')
     with field_catalog.names_scope(workspace):
-        return await _act(workspace,key,expected,action,plan_id,adopt_rule_ids)
+        result=await _act(workspace,key,expected,action,plan_id,adopt_rule_ids,automatic)
+    if action=='recheck' and result.get('status') in ('ready','failed','needs_input'):
+        await asyncio.to_thread(assistant.advise,workspace,key)
+        return public(store.get(key,'database_resolution',workspace))
+    return result
 
 
-async def _act(workspace,key,expected,action,plan_id=None,adopt_rule_ids=None):
+async def _act(workspace,key,expected,action,plan_id=None,adopt_rule_ids=None,automatic=False):
     from app.database_notice_history import write_state
     from app.order_policy_runtime import policy_id
     if action=='cancel_rule':return cancel_rule_request(workspace,key,expected)
@@ -315,6 +355,11 @@ async def _act(workspace,key,expected,action,plan_id=None,adopt_rule_ids=None):
     now=time.time();token=str(uuid4())
     with store.db(write=True) as conn:
         previous=store.get(key,'database_resolution',workspace,conn) or {}
+        if automatic:
+            req=store.get(key,'database_decision_request',workspace,conn) or {}
+            if previous.get('source_hash')==expected or req.get('source_hash')==expected:raise ValueError('已处理')
+        if previous.get('writes_committed') and not previous.get('verified') and action!='verify':
+            raise ValueError('请先核验已提交结果，不能重新执行')
         if previous.get('verified'):
             if action=='apply' and previous.get('plan_id')==plan_id and previous.get('source_hash')==expected:
                 if sorted(previous.get('adopted_rule_ids',[]))!=adopt_rule_ids:raise ValueError('该方案已经执行，不能改变当时的规则选择')
@@ -336,7 +381,10 @@ async def _act(workspace,key,expected,action,plan_id=None,adopt_rule_ids=None):
             if expected!=previous.get('source_hash'):raise ValueError('核验记录版本不符，请刷新')
         else:
             kind,value=current(workspace,key,expected,conn)
-            if kind!='order_capture' or value.get('status')!='conflict':raise ValueError('此通知已不是待处理的订单冲突，请刷新通知列表；同步失败请查看同步异常。')
+            if kind in (domains.AFF,domains.FIN):
+                if action not in ('recheck','apply') or adopt_rule_ids or value.get('status')!='pending':
+                    raise ValueError('该事项不支持此操作')
+            elif kind!='order_capture' or value.get('status')!='conflict':raise ValueError('此通知已不是待处理的订单冲突，请刷新通知列表；同步失败请查看同步异常。')
             if previous.get('writes_committed') and not previous.get('verified') and action=='apply':
                 raise ValueError('前次已提交数据，请先核验结果，不要重复执行')
             if action in ('apply','ignore') and previous.get('policy_scope_protocol')!='common-evidence-v1':
@@ -354,23 +402,33 @@ async def _act(workspace,key,expected,action,plan_id=None,adopt_rule_ids=None):
             generation=previous.get('event_generation') if not previous.get('verified') and previous.get('problem_key')==problem_key else observation.get('generation') or str(uuid4())
             decision=store.get(key,'database_decision_request',workspace,conn)
             if decision and (decision.get('source_hash')!=expected or (observation.get('previous_event_id') and decision.get('created_at',0)<observation.get('first_seen_at',0))):decision=None
+            if action=='recheck' and (previous.get('verified') or previous.get('source_hash')!=expected):previous={}
             state={**previous,'id':key,'event_generation':generation,'problem_key':problem_key,'decision_request':decision,'source_hash':expected,'token':token,'lease_until':now+120,
                 'archive_written':False,'verified':False,'status':'rechecking' if action=='recheck' else 'applying','attempt_id':str(uuid4()),'action':action,'updated_at':now,
                 'message':'正在查询最新订单。' if action=='recheck' else '正在执行并核验。',
                 'event_context':{'observation':observation,'source_kind':kind,'source_id':value['id'],'shop_id':value.get('shop_id'),
                     'business_key':value.get('business_key'),'title':'订单同步需要确认','category':'sync','event_type':'conflict','created_at':now}}
+            state['event_context']['title']=domains.TITLES[kind]+'同步需要确认'
+            if action=='recheck':
+                state.update(analysis=None,warning=None,error_code=None,relevant_changes=[],reason=None,impact=None,can_apply=False,changes=[],rule_options=[],review=None,checks={},recommendation=None)
             write_state(conn,workspace,state)
     if action=='verify':return verify(workspace,key)
     try:
-        oid=raw.identifier((value.get('business_key') or {}).get('order_id'),'订单 ID')
+        if not (value.get('business_key') or {}).get('order_id'):
+            raise ValueError('原事件未提供订单号，无法定位单笔记录。请先核查对应同步任务，保留现有数据。')
+        oid=raw.identifier(value['business_key']['order_id'],'订单 ID')
         shop_id=raw.identifier(value.get('shop_id'),'店铺 ID')
-        order=await fetch_order(workspace,shop_id,oid)
+        state.update(order_id=oid,shop_id=shop_id)
+        if kind=='order_capture':order=await fetch_order(workspace,shop_id,oid)
+        else:response=await domains.fetch(workspace,shop_id,oid,kind,value)
         with store.db(write=True) as conn:
             current(workspace,key,expected,conn)
             locked=store.get(key,'database_resolution',workspace,conn)
             if locked.get('token')!=token or locked.get('lease_until',0)<=time.time():raise ValueError('操作已过期，请重新查询')
-            before=records(conn,workspace,shop_id,oid)
-            if action=='recheck':
+            if kind=='order_capture':before=records(conn,workspace,shop_id,oid)
+            if kind!= 'order_capture':
+                domains.process(conn,workspace,state,value,response,action)
+            elif action=='recheck':
                 from app.database_change_plan import group_changes,rules
                 field_catalog.register(conn,workspace,orders.headers.name,{k:v for k,v in order.items() if k!='line_items'})
                 for line in order.get('line_items',[]):field_catalog.register(conn,workspace,orders.items.name,line)
@@ -406,13 +464,12 @@ async def _act(workspace,key,expected,action,plan_id=None,adopt_rule_ids=None):
                 for cfg in store.list_records('capture_schedule',workspace):
                     if cfg.get('shop_id')==shop_id and cfg.get('kind')=='orders' and cfg.get('lease_until',0)>time.time():raise ValueError('订单同步正在运行，请稍后重试')
                 effects,adjusted=automatic_effects(plan,before,order,auto_fields,workspace,shop_id) if action=='apply' else (effect_rows(plan),[])
+                assistant.freeze(state,effects,adopt_rule_ids)
                 if action=='ignore':
                     from app.order_ignored_changes import save_ignored
                     save_ignored(conn,workspace,shop_id,oid,effects,previous['plan_id'])
-                    value.update(status='retry',changed_fields=None,sealed_conflict=None,sealed_context=None,error=None,resolution_plan_id=previous['plan_id'])
-                    store.put(conn,'order_capture',value,workspace);request_sync(conn,workspace,shop_id)
-                    state.update(status='ignored',verified=True,verified_at=time.time(),can_apply=False,
-                        message='已忽略本次确切变化，原值保留；不同的新变化仍会通知。',checks={'data_verified':True,'ignored':True})
+                    state.update(status='verifying',verified=False,writes_committed=True,committed_at=time.time(),
+                        sealed_effect=raw.seal(effects),can_apply=False,checks={'ignored':True},message='正在核验忽略范围。')
                 else:
                     from app.database_change_plan import group_changes
                     actual={(r['table'],r['line_item_id']):r for r in effects}
@@ -455,6 +512,8 @@ async def _act(workspace,key,expected,action,plan_id=None,adopt_rule_ids=None):
                         legacy_fields=set(policy.get('fields',[]))|({'collection_due_time'} if any(r['id']=='headers:collection_due_time' for r in selected_definitions) else set())
                         new=save_policy(conn,workspace,shop_id,legacy_fields,previous['plan_id'],rules=list(definitions.values()))
                         target=new['version']
+                    from app.order_financial_summary import mark_dirty
+                    mark_dirty(conn,workspace,shop_id,oid)
                     scheduled=request_sync(conn,workspace,shop_id)
                     state.update(status='verifying',verified=False,verification_blocked=False,writes_committed=True,committed_at=time.time(),
                         checks={'sync_scheduled':scheduled},rule_target_version=target,sealed_effect=raw.seal(effects),shop_id=shop_id,order_id=oid,
@@ -463,16 +522,23 @@ async def _act(workspace,key,expected,action,plan_id=None,adopt_rule_ids=None):
             state.update(token=None,lease_until=0,updated_at=time.time())
             write_state(conn,workspace,state)
         if state.get('verified'):archive_state(workspace,state)
-        if action=='apply':return verify(workspace,key)
+        if action in ('apply','ignore'):return verify(workspace,key)
         return public(state)
     except Exception as exc:
         from app.failure_policy import exception_data
         with store.db(write=True) as conn:
             locked=store.get(key,'database_resolution',workspace,conn) or {}
             if locked.get('token')==token:
+                if state.get("relevant_changes"):locked["relevant_changes"]=state["relevant_changes"]
+                state=locked
+                if kind!= 'order_capture' and action=='recheck':
+                    from app.database_notifications import financial_comparison
+                    state['changes']=financial_comparison(value)
                 state.update(status='partial' if locked.get('writes_committed') else 'failed',can_apply=False,
                     error_code=exception_data(exc).get('code'),
-                    message=str(exc) if isinstance(exc,ValueError) and not isinstance(exc,raw.LedgerError) else '本次未完成，请查看错误原因后重试。',
+                    message=(str(exc) if isinstance(exc,ValueError) and not isinstance(exc,raw.LedgerError)
+                             else '财务明细不满足已批准的计算规则，请核对结算单和调整记录。' if kind==domains.FIN and isinstance(exc,raw.LedgerError)
+                             else '本次未完成，请查看错误原因后重试。'),
                     token=None,lease_until=0,updated_at=time.time())
                 write_state(conn,workspace,state)
         return public(state)

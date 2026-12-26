@@ -84,6 +84,8 @@ def main():
     logging.basicConfig(level=logging.INFO)
     logging.getLogger("httpx").setLevel(logging.WARNING)
     logging.getLogger("httpcore").setLevel(logging.WARNING)
+    from app import conflict_assistant
+    threading.Thread(target=conflict_assistant.run,daemon=True).start()
     def verify_audit_history():
         from app import audit_ledger
         while True:

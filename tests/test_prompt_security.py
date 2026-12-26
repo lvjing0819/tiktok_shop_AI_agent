@@ -7,6 +7,8 @@ import copy
 import json
 from contextlib import asynccontextmanager
 import pytest
+
+pytestmark = pytest.mark.usefixtures("independent_reviewer_model")
 from mcp.types import CallToolResult,ListToolsResult
 from app import prompt_security as ps,model,conversation,memory,social_agent,social_mcp
 from app import api_gateway as g,sandbox as s,store,harness as h

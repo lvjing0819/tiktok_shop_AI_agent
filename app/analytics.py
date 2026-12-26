@@ -18,6 +18,8 @@ for _fee in ORDER_FEE_FIELDS:
 
 
 def decimal(v):
+    if v is None: return None
+    if isinstance(v, Decimal): return v if v.is_finite() else None
     try:
         d = Decimal(str(v))
         return d if d.is_finite() else None
@@ -47,11 +49,11 @@ def expense_fields(transaction):
         for name, value in (transaction.get('fee_tax_breakdown', {}).get(section) or {}).items():
             if name == 'affiliate_commission_amount_before_pit':
                 continue
-            if decimal(value) is not None:
-                rows[f'{section}.{name}'] = str(value)
+            if (amount := decimal(value)) is not None:
+                rows[f'{section}.{name}'] = amount
     for name, value in (transaction.get('shipping_cost_breakdown') or {}).items():
-        if not isinstance(value, (dict, list)) and decimal(value) is not None:
-            rows[f'shipping.{name}'] = str(value)
+        if not isinstance(value, (dict, list)) and (amount := decimal(value)) is not None:
+            rows[f'shipping.{name}'] = amount
     return rows
 
 
@@ -121,7 +123,7 @@ def aggregate_finance(data, currency):
         fields = expense_fields(r); all_fields.update(fields)
         for field, value in fields.items():
             total, known = group['fields'].get(field, (Decimal(0), 0))
-            group['fields'][field] = (total+decimal(value), known+1)
+            group['fields'][field] = (total+value, known+1)
     known = [{'order_id': id, 'net': format(g['net'], 'f') if g['known_net'] == g['count'] else None} for id, g in grouped.items()]
     def split(sign):
         rows = [r for r in known if decimal(r['net']) is not None and (1 if decimal(r['net']) > 0 else -1 if decimal(r['net']) < 0 else 0) == sign]
@@ -134,10 +136,10 @@ def aggregate_finance(data, currency):
             # A field is known only when returned for every transaction of an order.
             if count != group['count']:
                 continue
-            value = format(total, 'f'); order_values[id] = value
+            order_values[id] = total
             (has if total != 0 else no).append(id)
         amount = money(order_values.values())
-        revenues = [format(grouped[id]['revenue'], 'f') if grouped[id]['known_revenue'] else None for id in has]
+        revenues = [grouped[id]['revenue'] if grouped[id]['known_revenue'] else None for id in has]
         base = money(revenues) if all(v is not None for v in revenues) else None
         entry = {'id': field, 'name': FEE_NAMES.get(field.split('.')[-1], field.split('.')[-1].replace('_', ' ')), 'amount': amount,
                          'has_orders': len(has), 'no_orders': len(no), 'unknown_orders': len(grouped)-len(has)-len(no),
@@ -249,14 +251,16 @@ def aggregate_performance(data, currency):
 
 
 def period(workspace, shop, window):
-    snaps = {s: sources.snapshot(workspace, shop['id'], s, window, shop['timezone']) for s in sources.SOURCES}
+    snaps = sources.period_sources(workspace, shop, window)
     coverage = {s: {'status': 'complete' if snap and snap['complete'] else 'partial' if snap else 'missing', 'retrieved_at': snap.get('retrieved_at') if snap else None,
                     'evidence': snap.get('evidence', []) if snap else [], 'stale': bool(snap and time.time()-snap['retrieved_at'] > snap.get('freshness_seconds',600))} for s, snap in snaps.items()}
     for source, entry in coverage.items():
         snap = snaps[source]
         entry.update({k: snap[k] for k in ('storage', 'observed_days', 'total_days', 'missing_dates', 'observed_until', 'update_schedule', 'pending_order_reviews', 'data_warning') if snap and k in snap})
         attempt = store.get(sources.key(workspace, shop['id'], source, window.start_date, window.end_date), 'analytics_attempt', workspace)
-        entry['last_attempt'] = attempt
+        entry['last_attempt'] = None if snap and (snap.get('read_model') or snap.get('storage')=='platform_order_financial_summaries_v1') else attempt
+        if source in ('performance','videos') and snap and snap.get('data',{}).get('unavailable_reason'):
+            entry['unavailable_reason']=snap['data']['unavailable_reason']
     def data(s):return snaps[s]['data'] if snaps[s] and not snaps[s]['data'].get('unavailable_reason') else None
     orders = data('orders'); finance = data('finance');affiliate = data('affiliate');performance = data('performance');videos = data('videos')
     result = {'coverage': coverage, 'orders': aggregate_orders(orders['rows'], shop) if orders is not None else None,

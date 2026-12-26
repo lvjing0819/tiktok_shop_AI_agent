@@ -115,6 +115,7 @@ def test_content_draft_reused_and_listing_requires_real_facts_inventory_and_rule
 
 def test_content_mismatch_and_unavailable_capabilities(workspace):
     registry=tools.build_registry()
-    for name,role in [('product.publish','product'),('media.generate','content'),('warehouse.sync','product')]:
+    for name,role in [('product.publish','product'),('warehouse.sync','product')]:
         assert not registry.get(name,role).available
+    assert registry.get('media.generate','content').available
     with pytest.raises(ExecutionError):registry.get('product.publish','content')

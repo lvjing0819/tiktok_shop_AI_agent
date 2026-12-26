@@ -74,6 +74,18 @@ def selected_shops(workspace, window):
     return [s for s in shops(workspace) if (window.site == 'ALL' or s['region'] == window.site) and (window.shop_id == 'ALL' or s['id'] == window.shop_id)]
 
 
+def period_sources(workspace, shop, window, *, coverage_only=False):
+    from app import order_financial_summary as model
+    snaps = {}
+    if shop['timezone'] and model.active(workspace, shop['id']):
+        snaps = model.period_snapshots(workspace, shop['id'], window, shop['timezone'],
+                                       coverage_only=coverage_only)
+    for source in SOURCES:
+        if source not in snaps:
+            snaps[source] = snapshot(workspace, shop['id'], source, window, shop['timezone'])
+    return snaps
+
+
 def snapshot(workspace, shop_id, source, window, shop_zone=None):
     from app import affiliate_orders
     if source=='affiliate' and affiliate_orders.active(workspace,shop_id):
@@ -464,6 +476,8 @@ def process_one(job_ids=None):
                 job['completed'].append(identity(unit))
             if not result['complete'] and not result.get('finance_resume'):
                 job.setdefault('partial_sources', []).append(identity(unit))
+                if source in ('performance','videos') and result.get('data',{}).get('unavailable_reason'):
+                    job.setdefault('excluded_from_order_period',[]).append(identity(unit))
             job['data_version'] = time.time()
         except Exception as exc:
             # Keep jobs recoverable and persist only safe diagnostics, including
@@ -503,8 +517,7 @@ def ensure(workspace, window):
     missing = []
     for shop in selected:
         for label, period in comparison_periods(window):
-            for source in SOURCES:
-                snap = snapshot(workspace, shop['id'], source, period, shop['timezone'])
+            for source, snap in period_sources(workspace, shop, period, coverage_only=True).items():
                 if snap is None or snap.get('missing_dates') or (source=='finance' and not snap.get('complete')):
                     missing.append({'shop_id': shop['id'], 'source': source, 'period': label,
                                     'start_date': str(period.start_date), 'end_date': str(period.end_date)})

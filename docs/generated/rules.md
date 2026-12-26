@@ -1,0 +1,268 @@
+# 配置索引（自动生成，按需查阅）
+
+用 scripts/doc_guard.py update 刷新。字段内容以对应版本的配置为准。
+
+## app/order_checks.json · order-evidence-v1
+
+配置摘要 84d9a8d762ec1eb3936023d88e017800defdf4be275a190727b1d77a9eb4fb87
+
+- snapshot · 完整记录与来源 · 同一订单或商品明细的完整原记录、同一次API返回的完整新记录，以及记录身份。 · ["before_complete", "after_complete", "table", "business_key"]
+- field_update · 字段更新 · 完整前后记录、API是否实际返回了所检查字段；未返回不能当成空值。 · ["before_record", "after_record", "after_field"]
+- guard · 规则触发条件 · 规则条件涉及的全部字段，新值来自同一次API返回。 · ["rule.guards.*"]
+- fill_empty · 仅空值补全 · 原记录是否包含该字段及其原值、平台实际返回的新值。 · ["before_record", "after_field"]
+- identity · 记录身份一致 · 订单ID和创建时间，或商品明细ID和SKU ID；前后必须一致。 · {"platform_order_headers_v1": ["id", "create_time"], "platform_order_line_items_v1": ["id", "sku_id"]}
+- cancel · 取消字段更新 · 已取消状态、实际取消发起方和本次所选取消字段；不额外要求未选字段。 · ["status", "cancellation_initiator", "rule.fields.*"]
+- buyer_cancel_cleared_on_collection · 买家申请取消后实际揽收 · 同一订单从待揽收转为运输中，补齐揽收时间，订单及全部商品明细同时清除买家取消信息，且未实际取消。按平台最新值更新并保留历史。 · ["id", "create_time", "status", "collection_time", "update_time", "cancel_time", "cancel_reason", "cancellation_initiator", "line_items[].id", "line_items[].sku_id", "line_items[].cancel_user", "line_items[].cancel_reason", "line_items[].display_status"]
+- matched_cancellation · 订单和全部商品明细取消信息一致 · 订单已取消，发起方为买家或系统，取消时间和原因完整，全部商品明细的取消人和原因与订单一致。 · ["status", "cancel_reason", "cancel_time", "cancellation_initiator", "line_items[].cancel_user", "line_items[].cancel_reason"]
+- capability · 程序规则加载检查 · 按同一依赖清单构造程序能力测试输入，不代表真实订单已核验。 · "synthetic_capability_test"
+- optional_preserve_when_absent · {"platform_order_headers_v1": ["is_buyer_request_cancel", "request_cancel_time"]}
+- direct_fields · {"platform_order_headers_v1": ["is_buyer_request_cancel", "request_cancel_time", "recipient_address", "update_time", "status", "collection_time", "delivery_time", "rts_time", "cancel_order_sla_time"], "platform_order_line_items_v1": ["sku_image", "display_status", "package_status", "rts_time"]}
+- tracking · {"field": "tracking_number", "mode": "fill_empty", "reject_nonempty_replacement": true, "requires": ["before_record", "tracking_number"]}
+- status · {"field": "status", "reject_from": "CANCELLED", "unless_to": "CANCELLED"}
+- direct_types · {"platform_order_headers_v1": {"cancel_order_sla_time": "timestamp", "collection_time": "timestamp", "delivery_time": "timestamp", "is_buyer_request_cancel": "boolean", "recipient_address": "object", "request_cancel_time": "timestamp", "rts_time": "timestamp", "status": "string", "update_time": "timestamp"}, "platform_order_line_items_v1": {"display_status": "string", "package_status": "string", "rts_time": "timestamp", "sku_image": "string"}}
+
+## app/database_update_rules.json · 2026-12-22-v1
+
+配置摘要 b892def3894b53d37033503f247eb0cf9e1291844f0ba681b5fe911e4f651f59
+
+- 联盟订单 · 送达时间 · delivery_time · 仅允许空值或 0 补为有效时间，不能早于下单时间。
+- 联盟订单 · 结算状态 · skus[].settlement_status · 等待付款可转待结算、已结算或无资格。待结算可转已结算或无资格。
+- 联盟订单 · 实际佣金基数、标准佣金、广告佣金 · actual_commission_base / actual_paid_commission / actual_paid_shop_ads_commission · 仅补空，金额非负且币种与商品一致。已有金额变动或清空需确认。
+- 联盟订单 · 达人用户名与归因 · creator_username · 用户名变动、归因无法唯一匹配或其他未授权变化，保留原值并通知。
+- 订单财务汇总 · 查询结果 · finance_status · 按订单保留查询证据。成功查无明细与未查询、查询失败分开记录，不按零元结算。
+- 订单财务汇总 · 部分核验 · finance_status / amount_check · 同步结束后重核。普通流水须与 SKU 汇总一致。仅调整流水且确认无 SKU 明细时单独标记。冲突保留待确认。
+
+## app/order_summary_fields.json · 2026-12-12-v1
+
+配置摘要 e5333f98437ae5be0be4f8328779379e248b1b769082b46a977087ef4ec51aa6
+
+- 达人广告佣金 · fee__affiliate_ads_commission_amount ← fee_tax_breakdown.fee.affiliate_ads_commission_amount
+- 达人标准佣金 · fee__affiliate_commission_amount ← fee_tax_breakdown.fee.affiliate_commission_amount
+- 扣除个人所得税前达人佣金 · fee__affiliate_commission_amount_before_pit ← fee_tax_breakdown.fee.affiliate_commission_amount_before_pit
+- 达人佣金预留 · fee__affiliate_commission_deposit ← fee_tax_breakdown.fee.affiliate_commission_deposit
+- 达人佣金预留释放 · fee__affiliate_commission_release ← fee_tax_breakdown.fee.affiliate_commission_release
+- 联盟合作伙伴佣金 · fee__affiliate_partner_commission_amount ← fee_tax_breakdown.fee.affiliate_partner_commission_amount
+- AI业务自动运营营销成本 · fee__ai_business_autopilot_marketing_cost ← fee_tax_breakdown.fee.ai_business_autopilot_marketing_cost
+- 自动发布可购物视频佣金费用 · fee__auto_post_shoppable_video_commission_fee ← fee_tax_breakdown.fee.auto_post_shoppable_video_commission_fee
+- 返现计划服务费 · fee__bonus_cashback_service_fee_amount ← fee_tax_breakdown.fee.bonus_cashback_service_fee_amount
+- 品牌放大项目佣金 · fee__brand_amplification_program_commission ← fee_tax_breakdown.fee.brand_amplification_program_commission
+- 品牌放大项目费用税费 · fee__brand_amplification_program_fee_tax ← fee_tax_breakdown.fee.brand_amplification_program_fee_tax
+- 品牌活动费用 · fee__brand_campaign_fee ← fee_tax_breakdown.fee.brand_campaign_fee
+- 品牌活动费用税费 · fee__brand_campaign_fee_tax ← fee_tax_breakdown.fee.brand_campaign_fee_tax
+- 买家责任退货运输费用 · fee__buyer_fault_return_shipping_fee ← fee_tax_breakdown.fee.buyer_fault_return_shipping_fee
+- 活动期间费用CFP金额 · fee__campaign_period_fee_cfp_amount ← fee_tax_breakdown.fee.campaign_period_fee_cfp_amount
+- 活动期间费用CFP税费金额 · fee__campaign_period_fee_cfp_tax_amount ← fee_tax_breakdown.fee.campaign_period_fee_cfp_tax_amount
+- 活动期间费用SP金额 · fee__campaign_period_fee_sp_amount ← fee_tax_breakdown.fee.campaign_period_fee_sp_amount
+- 活动期间费用SP税费金额 · fee__campaign_period_fee_sp_tax_amount ← fee_tax_breakdown.fee.campaign_period_fee_sp_tax_amount
+- 活动资源费用 · fee__campaign_resource_fee ← fee_tax_breakdown.fee.campaign_resource_fee
+- 类目主导活动费用金额 · fee__category_led_campaign_fee_amount ← fee_tax_breakdown.fee.category_led_campaign_fee_amount
+- 类目主导活动费用税费金额 · fee__category_led_campaign_fee_tax_amount ← fee_tax_breakdown.fee.category_led_campaign_fee_tax_amount
+- 共同承担达人奖励金额 · fee__cofunded_creator_bonus_amount ← fee_tax_breakdown.fee.cofunded_creator_bonus_amount
+- 共同承担推广服务费用金额 · fee__cofunded_promotion_service_fee_amount ← fee_tax_breakdown.fee.cofunded_promotion_service_fee_amount
+- CPS店铺广告佣金税费金额 · fee__cps_shop_ads_commission_tax_amount ← fee_tax_breakdown.fee.cps_shop_ads_commission_tax_amount
+- 信用卡手续费 · fee__credit_card_handling_fee_amount ← fee_tax_breakdown.fee.credit_card_handling_fee_amount
+- DT处理费用金额 · fee__dt_handling_fee_amount ← fee_tax_breakdown.fee.dt_handling_fee_amount
+- 动态佣金 · fee__dynamic_commission_amount ← fee_tax_breakdown.fee.dynamic_commission_amount
+- EPR POB服务费 · fee__epr_pob_service_fee_amount ← fee_tax_breakdown.fee.epr_pob_service_fee_amount
+- 外部联盟营销费用金额 · fee__external_affiliate_marketing_fee_amount ← fee_tax_breakdown.fee.external_affiliate_marketing_fee_amount
+- 失败配送运输费用 · fee__failed_delivery_shipping_fee ← fee_tax_breakdown.fee.failed_delivery_shipping_fee
+- 每件售出商品服务费 · fee__fee_per_item_sold_amount ← fee_tax_breakdown.fee.fee_per_item_sold_amount
+- 限时销售服务费用金额 · fee__flash_sales_service_fee_amount ← fee_tax_breakdown.fee.flash_sales_service_fee_amount
+- GMV Max广告费 · fee__gmv_max_ad_fee_amount ← fee_tax_breakdown.fee.gmv_max_ad_fee_amount
+- GMV Max优惠券费用 · fee__gmv_max_coupon_fee ← fee_tax_breakdown.fee.gmv_max_coupon_fee
+- 安装服务费用 · fee__installation_service_fee ← fee_tax_breakdown.fee.installation_service_fee
+- 保险申领调整 · fee__insurance_claim_adjustment ← fee_tax_breakdown.fee.insurance_claim_adjustment
+- 保险申领调整金额 · fee__insurance_claim_adjustment_amount ← fee_tax_breakdown.fee.insurance_claim_adjustment_amount
+- 保险费用 · fee__insurance_fee ← fee_tax_breakdown.fee.insurance_fee
+- 直播特卖费用金额 · fee__live_specials_fee_amount ← fee_tax_breakdown.fee.live_specials_fee_amount
+- 商城服务费用金额 · fee__mall_service_fee_amount ← fee_tax_breakdown.fee.mall_service_fee_amount
+- 新客增长服务包费用 · fee__new_customer_growth_package_fee ← fee_tax_breakdown.fee.new_customer_growth_package_fee
+- 平台佣金 · fee__platform_commission_amount ← fee_tax_breakdown.fee.platform_commission_amount
+- 平台半托管佣金费用 · fee__platform_semi_managed_commission_fee ← fee_tax_breakdown.fee.platform_semi_managed_commission_fee
+- 平台半托管佣金费用税费 · fee__platform_semi_managed_commission_fee_tax ← fee_tax_breakdown.fee.platform_semi_managed_commission_fee_tax
+- 平台专项服务费用金额 · fee__platform_special_service_fee_amount ← fee_tax_breakdown.fee.platform_special_service_fee_amount
+- 预售订单服务费用金额 · fee__pre_order_service_fee_amount ← fee_tax_breakdown.fee.pre_order_service_fee_amount
+- 推荐服务费 · fee__referral_fee_amount ← fee_tax_breakdown.fee.referral_fee_amount
+- 退款管理费 · fee__refund_administration_fee_amount ← fee_tax_breakdown.fee.refund_administration_fee_amount
+- 商家资助用户积分服务费用 · fee__seller_funded_user_spoint_service_fee ← fee_tax_breakdown.fee.seller_funded_user_spoint_service_fee
+- 商家增长费用金额 · fee__seller_growth_fee_amount ← fee_tax_breakdown.fee.seller_growth_fee_amount
+- 商家先买后付处理费用金额 · fee__seller_paylater_handling_fee_amount ← fee_tax_breakdown.fee.seller_paylater_handling_fee_amount
+- 免运计划服务费（SFP） · fee__sfp_service_fee_amount ← fee_tax_breakdown.fee.sfp_service_fee_amount
+- 运费保障服务费 · fee__shipping_fee_guarantee_service_fee ← fee_tax_breakdown.fee.shipping_fee_guarantee_service_fee
+- 运费保险税费 · fee__shipping_insurance_fee_tax_amount ← fee_tax_breakdown.fee.shipping_insurance_fee_tax_amount
+- 智能推广费用金额 · fee__smart_promotion_fee_amount ← fee_tax_breakdown.fee.smart_promotion_fee_amount
+- 智能运输费用金额 · fee__smart_shipping_fee_amount ← fee_tax_breakdown.fee.smart_shipping_fee_amount
+- 店铺GMV增长服务包费用 · fee__store_gmv_growth_package_fee ← fee_tax_breakdown.fee.store_gmv_growth_package_fee
+- TAP店铺广告佣金 · fee__tap_shop_ads_commission ← fee_tax_breakdown.fee.tap_shop_ads_commission
+- 指定商品GMV增长服务包费用 · fee__target_product_gmv_growth_package_fee ← fee_tax_breakdown.fee.target_product_gmv_growth_package_fee
+- 支付交易手续费 · fee__transaction_fee_amount ← fee_tax_breakdown.fee.transaction_fee_amount
+- TSP佣金金额 · fee__tsp_commission_amount ← fee_tax_breakdown.fee.tsp_commission_amount
+- 平台基础设施费（API原字段含VN） · fee__vn_fix_infrastructure_fee ← fee_tax_breakdown.fee.vn_fix_infrastructure_fee
+- Voucher Xtra计划服务费 · fee__voucher_xtra_service_fee_amount ← fee_tax_breakdown.fee.voucher_xtra_service_fee_amount
+- 反倾销关税金额 · tax__anti_dumping_duty_amount ← fee_tax_breakdown.tax.anti_dumping_duty_amount
+- 第22条所得税代扣 · tax__article_22_income_tax_withheld ← fee_tax_breakdown.tax.article_22_income_tax_withheld
+- 自动发布可购物视频销售税费 · tax__auto_post_shoppable_video_sales_tax ← fee_tax_breakdown.tax.auto_post_shoppable_video_sales_tax
+- 分类税税费 · tax__cedular_tax ← fee_tax_breakdown.tax.cedular_tax
+- 海关清关金额 · tax__customs_clearance_amount ← fee_tax_breakdown.tax.customs_clearance_amount
+- 海关关税金额 · tax__customs_duty_amount ← fee_tax_breakdown.tax.customs_duty_amount
+- 商品与服务税（GST） · tax__gst_amount ← fee_tax_breakdown.tax.gst_amount
+- 进口增值税 · tax__import_vat_amount ← fee_tax_breakdown.tax.import_vat_amount
+- 所得税（ISR） · tax__isr_amount ← fee_tax_breakdown.tax.isr_amount
+- 增值税（IVA） · tax__iva_amount ← fee_tax_breakdown.tax.iva_amount
+- 新客增长服务包税费 · tax__new_customer_growth_package_fee_tax ← fee_tax_breakdown.tax.new_customer_growth_package_fee_tax
+- 个人所得税（PIT） · tax__pit_amount ← fee_tax_breakdown.tax.pit_amount
+- 推荐服务费销售税 · tax__sales_tax_referral_fee_amount ← fee_tax_breakdown.tax.sales_tax_referral_fee_amount
+- 智能推广费用税费金额 · tax__smart_promotion_fee_tax_amount ← fee_tax_breakdown.tax.smart_promotion_fee_tax_amount
+- 销售与服务税（SST） · tax__sst_amount ← fee_tax_breakdown.tax.sst_amount
+- 店铺GMV增长服务包销售税 · tax__store_gmv_growth_package_fee_sales_tax ← fee_tax_breakdown.tax.store_gmv_growth_package_fee_sales_tax
+- 指定商品GMV增长服务包税费 · tax__target_product_gmv_growth_package_tax ← fee_tax_breakdown.tax.target_product_gmv_growth_package_tax
+- 增值税（VAT） · tax__vat_amount ← fee_tax_breakdown.tax.vat_amount
+- 货到付款服务费用金额 · revenue__cod_service_fee_amount ← revenue_breakdown.cod_service_fee_amount
+- 偏远商品费用金额 · revenue__distant_item_fee_amount ← revenue_breakdown.distant_item_fee_amount
+- 货到付款服务费退还 · revenue__refund_cod_service_fee_amount ← revenue_breakdown.refund_cod_service_fee_amount
+- 优惠前退款小计 · revenue__refund_subtotal_before_discount_amount ← revenue_breakdown.refund_subtotal_before_discount_amount
+- 商家优惠金额 · revenue__seller_discount_amount ← revenue_breakdown.seller_discount_amount
+- 商家优惠返还金额 · revenue__seller_discount_refund_amount ← revenue_breakdown.seller_discount_refund_amount
+- 优惠前商品小计 · revenue__subtotal_before_discount_amount ← revenue_breakdown.subtotal_before_discount_amount
+- 实际物流运费 · shipping__actual_shipping_fee_amount ← shipping_cost_breakdown.actual_shipping_fee_amount
+- 买家承担运费 · shipping__customer_paid_shipping_fee_amount ← shipping_cost_breakdown.customer_paid_shipping_fee_amount
+- 偏远运输费用金额 · shipping__distant_shipping_fee_amount ← shipping_cost_breakdown.distant_shipping_fee_amount
+- 换货运输费用金额 · shipping__exchange_shipping_fee_amount ← shipping_cost_breakdown.exchange_shipping_fee_amount
+- 失败配送补贴金额 · shipping__failed_delivery_subsidy_amount ← shipping_cost_breakdown.failed_delivery_subsidy_amount
+- FBT免费运输费用金额 · shipping__fbt_free_shipping_fee_amount ← shipping_cost_breakdown.fbt_free_shipping_fee_amount
+- FBT履约费用赔付金额 · shipping__fbt_fulfillment_fee_reimbursement_amount ← shipping_cost_breakdown.fbt_fulfillment_fee_reimbursement_amount
+- FBT重点商家补贴 · shipping__fbt_key_merchant_subsidy ← shipping_cost_breakdown.fbt_key_merchant_subsidy
+- FBT整体商家补贴 · shipping__fbt_overall_merchant_subsidy ← shipping_cost_breakdown.fbt_overall_merchant_subsidy
+- 免费退货补贴金额 · shipping__free_return_subsidy_amount ← shipping_cost_breakdown.free_return_subsidy_amount
+- 燃油附加费用金额 · shipping__fuel_surcharge_fee_amount ← shipping_cost_breakdown.fuel_surcharge_fee_amount
+- 危险品处理费用 · shipping__hazmat_handling_fee ← shipping_cost_breakdown.hazmat_handling_fee
+- 危险品不合规费用 · shipping__hazmat_noncompliance_fee ← shipping_cost_breakdown.hazmat_noncompliance_fee
+- 国际段物流费 · shipping__international_leg_logistics_amount ← shipping_cost_breakdown.international_leg_logistics_amount
+- 物流服务费用 · shipping__logistics_service_fee ← shipping_cost_breakdown.logistics_service_fee
+- 非标准尺寸费用 · shipping__non_standard_dimension_fee ← shipping_cost_breakdown.non_standard_dimension_fee
+- 非标准重量费用 · shipping__non_standard_weight_fee ← shipping_cost_breakdown.non_standard_weight_fee
+- 补发运输费用金额 · shipping__replacement_shipping_fee_amount ← shipping_cost_breakdown.replacement_shipping_fee_amount
+- 退货运费 · shipping__return_shipping_fee_amount ← shipping_cost_breakdown.return_shipping_fee_amount
+- 买家支付的退货运费 · shipping__return_shipping_fee_paid_buyer_amount ← shipping_cost_breakdown.return_shipping_fee_paid_buyer_amount
+- 退货运单标签费 · shipping__return_shipping_label_fee_amount ← shipping_cost_breakdown.return_shipping_label_fee_amount
+- 卖家自发货服务费 · shipping__seller_self_shipping_service_fee_amount ← shipping_cost_breakdown.seller_self_shipping_service_fee_amount
+- 运输应用服务费用金额 · shipping__shipping_app_service_fee_amount ← shipping_cost_breakdown.shipping_app_service_fee_amount
+- 物流运费优惠 · shipping__shipping_fee_discount_amount ← shipping_cost_breakdown.shipping_fee_discount_amount
+- 运费保障赔付 · shipping__shipping_fee_guarantee_reimbursement ← shipping_cost_breakdown.shipping_fee_guarantee_reimbursement
+- 运输保险费用金额 · shipping__shipping_insurance_fee_amount ← shipping_cost_breakdown.shipping_insurance_fee_amount
+- 签名确认费用金额 · shipping__signature_confirmation_fee_amount ← shipping_cost_breakdown.signature_confirmation_fee_amount
+- TikTok店铺运输激励金额 · shipping__tiktok_shop_shipping_incentive_amount ← shipping_cost_breakdown.tiktok_shop_shipping_incentive_amount
+
+## app/metric_definitions.json · 1
+
+配置摘要 f37c3d58f78382cb339228dbe4fbf5171c47809a42ab862362ac037218df9ffc
+
+- orders.total · 总订单量 · 按店铺+订单ID去重，包含未支付、取消等全部状态。
+- orders.delivered · 已签收/完成订单 · 状态为DELIVERED或COMPLETED的订单数。
+- orders.in_transit · 在途/待发订单 · 暂挂、待发货、部分发货、待揽收、运输中订单数。
+- orders.cancelled · 已取消订单 · 状态为CANCELLED的订单数；不等于物流异常或退款单数。
+- orders.paid_non_cancelled · 已支付未取消订单 · paid_time有值，且状态不是UNPAID或CANCELLED的订单数。
+- orders.delivered_rate · 签收率 · 已签收/完成订单数 ÷ 全部订单数 × 100%；分母为0时未知。
+- orders.cancelled_rate · 取消率 · 已取消订单数 ÷ 全部订单数 × 100%；分母为0时未知。
+- finance.net_settlement · 净结算额 · 所选创建期订单的已返回结算流水净额之和；无流水订单不记为零结算。
+- finance.revenue · 已结算营收 · 所选创建期订单的结算流水收入合计，不使用整张账单收入。
+- finance.fees · 账单费用合计 · 所选创建期订单的结算流水费用及税费合计，保留平台正负号。
+- finance.paid_statement_amount · 已支付状态账单金额 · 当前订单维度接口未提供可靠的银行到账金额，显示未知。
+- finance.transaction_net · 流水净额 · 本期账单全部交易流水settlement_amount之和；缺少任何净额字段则未知。
+- finance.statement_transaction_difference · 账单减流水差额 · 整张账单包含其他创建期订单，不能与本页订单流水直接比较。
+- finance.statement_count · 账单数 · 所选创建期订单结算流水关联的不同账单数量。
+- finance.order_count · 结算关联订单数 · 从type=ORDER且含order_id的流水中按订单ID去重。
+- finance.transaction_count · 交易流水数 · 按账单ID+流水ID去重，包含调整流水。
+- finance.adjustment_count · 调整流水数 · type不是ORDER的流水条数。
+- finance.expense_field_count · 非零费用项目数 · 本期金额非零的费用字段数，不是费用总金额。
+- finance.positive.orders · 正净额结算订单数 · 先按订单汇总本期结算流水净额，再按大于0、等于0、小于0分类。
+- finance.positive.amount · 正净额结算订单金额 · 该分类订单的本期流水净额之和。
+- finance.positive.share · 正净额结算订单占比 · 该分类订单数 ÷ 本期结算关联订单数 × 100%。
+- finance.zero.orders · 零净额结算订单数 · 先按订单汇总本期结算流水净额，再按大于0、等于0、小于0分类。
+- finance.zero.amount · 零净额结算订单金额 · 该分类订单的本期流水净额之和。
+- finance.zero.share · 零净额结算订单占比 · 该分类订单数 ÷ 本期结算关联订单数 × 100%。
+- finance.negative.orders · 负净额结算订单数 · 先按订单汇总本期结算流水净额，再按大于0、等于0、小于0分类。
+- finance.negative.amount · 负净额结算订单金额 · 该分类订单的本期流水净额之和。
+- finance.negative.share · 负净额结算订单占比 · 该分类订单数 ÷ 本期结算关联订单数 × 100%。
+- affiliate.affiliate_orders · 联盟订单数 · 联盟接口返回的订单ID去重数；不是全店订单数。
+- affiliate.matched_orders · 匹配到店铺订单的联盟订单数 · 联盟订单ID与同创建期店铺订单ID的交集。
+- affiliate.unclassified_orders · 未分类订单数 · 同创建期店铺订单中未匹配联盟接口的订单数；未匹配不等于自营。
+- affiliate.actual_std · 已知实际标准佣金 · 已结算SKU明细中实际标准佣金的已返回金额之和。
+- affiliate.actual_ads · 已知实际广告佣金 · 已结算SKU明细中实际Shop Ads佣金的已返回金额之和。
+- affiliate.actual_total · 已知实际佣金合计 · 已返回的实际标准佣金 + 实际广告佣金。
+- performance.gmv · 平台GMV · 直接使用平台sales.gmv金额，按支付期统计，包含平台定义的取消/退款。
+- performance.avg_order_value · 平台AOV · 直接使用平台avg_order_value，不用创建期订单金额倒算。
+- performance.paid_orders · 平台支付订单数 · 直接使用平台sales.orders_count；与按创建日期的订单数口径不同。
+- expense.amount · 费用项目原值 · 按订单汇总该费用字段，只有该订单每条流水都明确返回该字段才计入；保留正负号。
+- expense.has_orders · 费用净额非零订单数 · 该费用字段本期净额非零、且字段完整的去重订单数。
+- expense.no_orders · 费用净额明确零订单数 · 该费用字段本期净额明确为0的订单数；未知字段不在其中。
+- expense.unknown_orders · 费用字段未知订单数 · 至少一条订单流水未返回该费用字段的订单数。
+- expense.share_pct · 费用占对应营收比例 · 绝对费用净额 ÷ 净额非零且字段完整的订单营收 × 100%。
+- sku.units · SKU销量（件数） · 已支付且未取消订单的有效商品单位数之和；未扣售后退货。
+- sku.product_video_count · 商品关联视频数 · 区间内与商品ID关联的视频ID去重数；同商品的多个SKU会重复展示。
+- creator.orders · 达人联盟订单数 · 该达人关联的联盟订单ID去重数。
+- creator.units · 达人联盟件数 · 该达人联盟SKU明细quantity之和。
+- creator.actual_base · 已结算计佣销售额 · 平台用来计算该达人佣金的商品销售金额之和，不是达人赚到的佣金；只计算已结算且已返回金额的明细。例如商品计佣金额100元、佣金率10%，计佣销售额是100元，达人佣金是10元。
+- creator.actual_std · 达人已知实际标准佣金 · 该达人已结算明细中，平台返回的实际标准佣金金额相加。
+- creator.actual_ads · 达人已知实际广告佣金 · 该达人已结算明细中，平台返回的实际广告佣金金额相加。
+- creator.actual_total · 达人已知实际佣金合计 · 该达人已知实际标准佣金 + 已知实际广告佣金。
+- creator.estimated_std · 达人预估标准佣金 · 该达人所有返回明细的预估标准佣金相加，可能包含尚未结算订单，不等于已付佣金。
+- creator.estimated_ads · 达人预估广告佣金 · 该达人所有返回明细的预估广告佣金相加，可能包含尚未结算订单，不等于已付佣金。
+- creator.settled_lines · 已结算联盟明细行数 · 结算状态为SETTLED的SKU明细行数；不是去重订单数。
+- creator.lines · 联盟明细行数 · 该达人返回的联盟SKU明细行数。
+- dimension.orders · 维度订单数 · 同创建期按省州、当前状态、取消原因或下单小时分组的订单数。
+- dimension.channel_gmv · 渠道归因GMV · 使用平台视频、直播、商品卡归因GMV原值；各渠道可能重叠，不能强制相加当全店成交额。
+- finance.statement_status · 账单支付状态数量 · 按平台账单payment_status分组的账单数。
+- rank · 排名 · 在当前返回记录中的序号，排序条件变化会改变名次。
+- inventory.on_hand · 实物在库量 · 仓库盘点或仓库API记录的在库数量。
+- inventory.warehouse_reserved · 仓库占用量 · 仓库已确认占用的数量。
+- inventory.local_reserved · 本地待确认占用 · 仍处于local状态的本地预留数量，仓库确认后不再重复计入。
+- inventory.safety_stock · 安全库存 · 内部设置的安全库存数量。
+- inventory.available · 实物可售库存 · max(0, 在库 − 仓库占用 − 安全库存 − 本地待确认占用)。
+- inventory.warehouse_count · 已建档仓库数 · 当前工作区的仓库档案数。
+- inventory.sku_count · 内部SKU数 · 当前工作区内部SKU档案数，不等于平台商品数。
+- inventory.review_count · 待复核库存项 · 缺少记录、已过期或占用超过库存的仓库+SKU组合数。
+- business.all_status_order_amount · 所有状态订单金额 · 已保存订单payment.total_amount之和，包含未支付和取消状态，含平台返回运费税费。
+- business.confirmed_paid_non_cancelled_amount · 已支付且未取消订单金额 · 已保存订单中paid_time有值且未取消、非未支付的total_amount之和。
+- business.estimated_contribution_known_orders · 已知成本订单贡献 · 人工确认完整成本的订单支付额 − 采购 − 物流 − 广告 − 平台费 − 退款 − 其他成本。
+- business.settled_profit_known_orders · 已知净结算利润 · 人工录入净结算额 − 采购 − 物流 − 广告 − 其他成本；不重复扣已在净结算中扣除的平台费和退款。
+- business.cost_complete_orders · 成本完整订单数 · 人工确认成本完整且可计算贡献的订单数。
+- business.settled_known_orders · 已知净结算利润订单数 · 人工确认成本完整并已录入净结算额的订单数。
+- business.orders · 已保存订单 · 已保存订单按订单ID+店铺ID去重；由本页的店铺、创建日期、状态和搜索条件筛选。
+- business.fulfillment · 待发货/待揽收 · 所选订单中待发货、部分发货、待揽收的数量。
+- business.in_transit · 运输中 · 所选订单中IN_TRANSIT的数量。
+- business.delivered · 已送达/已完成 · 所选订单中DELIVERED或COMPLETED的数量。
+- operations.backlog · 待处理运营任务 · 待补充、待审批、失败或受阻任务数。
+- ads.report · 广告报告数值 · 按报告引用的工具字段原值解释；消耗不是净消耗，平台ROI不是净利润。
+- pricing.profile · 定价测算 · 按人工配置的进货、物流、费率和目标利润规则计算。
+- legacy.demo · 历史演示数据 · 采用模拟素材和模拟上架，不代表真实销售数据。
+- operations.running · 正在执行任务数 · 当前状态为queued或running的任务数。
+- operations.completed · 当前已完成任务数 · 当前状态为completed的任务记录数，不代表本期新完成数量。
+- finance.unknown_net_orders · 净额未知结算订单数 · 至少一条结算流水未返回净额，不能完成订单净额分类的订单数。
+- ads.spend · 广告消耗 · 使用广告工具spend字段原值，不冒充净消耗或利润。
+- ads.impressions · 广告展示次数 · 使用广告工具impressions字段原值。
+- ads.clicks · 广告点击次数 · 使用广告工具clicks字段原值。
+- ads.conversion · 平台归因转化数 · 使用广告工具conversion字段原值，不等于店铺全部订单。
+- ads.cost · GMV Max 广告消耗 · GMV Max 报告中 metrics.cost 原值；保留账户币种，不与其他币种相加。
+- inventory.transfer_count · 调拨记录数 · 本工作区全部已保存调拨记录数，包括在途和已收货；不是在途件数。
+- inventory.reservation_count · 订单占用记录数 · 本工作区全部已保存订单占用记录数，包括已取消或完成出库记录；不等于当前占用件数。
+- orders.status_UNPAID · 待付款订单数 · 订单当前状态恰为UNPAID，每笔订单仅归入一类。
+- orders.status_UNPAID_rate · 待付款占总订单比例 · 待付款订单数 ÷ 全部订单数 × 100%；分母为0时未知。
+- orders.status_ON_HOLD · 付款后等待期订单数 · 订单当前状态恰为ON_HOLD，每笔订单仅归入一类。
+- orders.status_ON_HOLD_rate · 付款后等待期占总订单比例 · 付款后等待期订单数 ÷ 全部订单数 × 100%；分母为0时未知。
+- orders.status_AWAITING_SHIPMENT · 待发货订单数 · 订单当前状态恰为AWAITING_SHIPMENT，每笔订单仅归入一类。
+- orders.status_AWAITING_SHIPMENT_rate · 待发货占总订单比例 · 待发货订单数 ÷ 全部订单数 × 100%；分母为0时未知。
+- orders.status_PARTIALLY_SHIPPING · 部分发货／未发齐订单数 · 订单当前状态恰为PARTIALLY_SHIPPING，每笔订单仅归入一类。
+- orders.status_PARTIALLY_SHIPPING_rate · 部分发货／未发齐占总订单比例 · 部分发货／未发齐订单数 ÷ 全部订单数 × 100%；分母为0时未知。
+- orders.status_AWAITING_COLLECTION · 待揽收订单数 · 订单当前状态恰为AWAITING_COLLECTION，每笔订单仅归入一类。
+- orders.status_AWAITING_COLLECTION_rate · 待揽收占总订单比例 · 待揽收订单数 ÷ 全部订单数 × 100%；分母为0时未知。
+- orders.status_IN_TRANSIT · 运输中订单数 · 订单当前状态恰为IN_TRANSIT，每笔订单仅归入一类。
+- orders.status_IN_TRANSIT_rate · 运输中占总订单比例 · 运输中订单数 ÷ 全部订单数 × 100%；分母为0时未知。
+- orders.status_DELIVERED · 已签收未完成订单数 · 订单当前状态恰为DELIVERED，每笔订单仅归入一类。
+- orders.status_DELIVERED_rate · 已签收未完成占总订单比例 · 已签收未完成订单数 ÷ 全部订单数 × 100%；分母为0时未知。
+- orders.status_COMPLETED · 已完成订单数 · 订单当前状态恰为COMPLETED，每笔订单仅归入一类。
+- orders.status_COMPLETED_rate · 已完成占总订单比例 · 已完成订单数 ÷ 全部订单数 × 100%；分母为0时未知。
+- orders.status_CANCELLED · 已取消订单数 · 订单当前状态恰为CANCELLED，每笔订单仅归入一类。
+- orders.status_CANCELLED_rate · 已取消占总订单比例 · 已取消订单数 ÷ 全部订单数 × 100%；分母为0时未知。
+- orders.status_OTHER · 状态待核查订单数 · 平台状态未返回或不属于已识别状态的订单数。
+- orders.status_OTHER_rate · 状态待核查占总订单比例 · 状态待核查订单数 ÷ 全部订单数 × 100%；分母为0时未知。

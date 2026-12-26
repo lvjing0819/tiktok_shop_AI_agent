@@ -29,7 +29,7 @@ def main():
     conn = sqlite3.connect('file:' + str(filename) + '?mode=ro', uri=True)
     conn.row_factory = sqlite3.Row; conn.execute('BEGIN')
     # Copy a single committed snapshot, then release the read lock before crypto/calculation.
-    flows = conn.execute("SELECT shop_id,order_id,statement_id,sealed FROM platform_financial_records_v1 WHERE workspace=? AND source='statement_transaction'", (args.workspace,)).fetchall()
+    flows = conn.execute("SELECT shop_id,order_id,adjustment_order_id,associated_order_id,statement_id,sealed FROM platform_financial_records_v1 WHERE workspace=?", (args.workspace,)).fetchall()
     headers = conn.execute('SELECT shop_id,order_id,status,create_time,sealed FROM platform_order_headers_v1 WHERE workspace=?', (args.workspace,)).fetchall()
     items = conn.execute('SELECT shop_id,order_id,sku_id,sealed FROM platform_order_line_items_v1 WHERE workspace=?', (args.workspace,)).fetchall()
     rows = conn.execute('SELECT ' + ','.join(columns) + ' FROM platform_order_financial_summaries_v1 WHERE workspace=?', (args.workspace,)).fetchall()
@@ -38,7 +38,8 @@ def main():
     decode = lambda value: json.loads(cipher.decrypt(value.encode()))
     groups = defaultdict(list); quantities = defaultdict(int); skus = defaultdict(set)
     for row in flows:
-        if row['order_id']: groups[(row['shop_id'], row['order_id'])].append((row['statement_id'], decode(row['sealed'])['record']))
+        for oid in {row[f] for f in ('order_id','adjustment_order_id','associated_order_id') if row[f]}:
+            groups[(row['shop_id'],oid)].append((row['statement_id'],decode(row['sealed'])['record']))
     for row in items:
         value = decode(row['sealed']); physical = value.get('sub_item_info')
         key = row['shop_id'], row['order_id']
@@ -80,7 +81,7 @@ def main():
             ('net_settlement_amount', [v['settlement_amount'] for v in transactions]),
             ('order_settlement_amount', [v['settlement_amount'] for v in ordinary]),
             ('order_adjustment_amount', [v['settlement_amount'] for v in adjusted]),
-            ('compensation_amount', [v['settlement_amount'] for v in adjusted if v.get('type') in ('PLATFORM_REIMBURSEMENT', 'LOGISTICS_REIMBURSEMENT')]),
+            ('compensation_amount', [v['settlement_amount'] for v in adjusted if v.get('type') in ('PLATFORM_REIMBURSEMENT', 'LOGISTICS_REIMBURSEMENT', 'SATISFACTION_SUBSIDY')]),
             ('platform_adjustment_amount', [v.get('adjustment_amount') for v in transactions]),
             *[(name, [v.get(name) for v in transactions]) for name in ('revenue_amount', 'fee_tax_amount', 'shipping_cost_amount')]]:
             compare(key, name, row[name], summed(values), True)

@@ -228,7 +228,7 @@ function coverage() {
         const sourceInfo = c.storage ? `<br>数据来源：${esc(sourceLabels[c.storage] || c.storage)}` : "";
         const scheduleInfo = c.update_schedule ? `<br>${esc(c.update_schedule)}` : "";
         const observedInfo = c.observed_until ? `<br>数据截至：${esc(new Date(c.observed_until * 1000).toLocaleString("zh-CN"))}` : "";
-        cards += `<div class="coverage-item"><strong>${esc(r.shop.name)} · ${period === "current" ? "本期" : period === "previous" ? "对比期" : "去年同期"}</strong><br>${names[s]}：${statuses[c.status]}${c.stale ? " · 可刷新" : ""}<br>${c.retrieved_at ? new Date(c.retrieved_at * 1000).toLocaleString("zh-CN") : "未获取"}${sourceInfo}${scheduleInfo}${observedInfo}${c.data_warning ? `<br><strong>${esc(c.data_warning)}</strong>` : ""}<br>来源证据 ${c.evidence.length} 项${c.last_attempt?.status === "failed" ? `<br><strong>最近刷新失败${c.last_attempt.platform_code ? "（平台码 " + c.last_attempt.platform_code + "）" : ""}，当前保留上次成功快照</strong>` : ""}</div>`;
+        cards += `<div class="coverage-item"><strong>${esc(r.shop.name)} · ${period === "current" ? "本期" : period === "previous" ? "对比期" : "去年同期"}</strong><br>${names[s]}：${c.unavailable_reason ? esc(c.unavailable_reason) : statuses[c.status]}${c.stale && !c.unavailable_reason ? " · 可刷新" : ""}<br>${c.retrieved_at ? new Date(c.retrieved_at * 1000).toLocaleString("zh-CN") : "未获取"}${sourceInfo}${scheduleInfo}${observedInfo}${c.data_warning ? `<br><strong>${esc(c.data_warning)}</strong>` : ""}<br>来源证据 ${c.evidence.length} 项${c.last_attempt?.status === "failed" ? `<br><strong>最近刷新失败${c.last_attempt.platform_code ? "（平台码 " + c.last_attempt.platform_code + "）" : ""}，当前保留上次成功快照</strong>` : ""}</div>`;
       }
   $("coverageContent").innerHTML =
     '<p class="source-note">全页按店铺当地订单创建日期；结算归属这些订单，尚无流水不计为零结算。未知不补0，金额保留原币。</p><div class="coverage-grid">' +
@@ -465,7 +465,7 @@ function render() {
   restoreDefinitions();
   if (!job || !["queued", "running"].includes(job.status))
     status(
-      `已读取 ${r.shop.name} 的真实快照。${Object.values(p.coverage).some((v) => v.status !== "complete") ? "部分来源未同步或不完整，请查看来源状态。" : "各来源已完成分页读取。"}结算与订单采用不同日期口径。`,
+      `已读取 ${r.shop.name} 的真实快照。${Object.values(p.coverage).some((v) => v.status !== "complete" && !v.unavailable_reason) ? "部分来源未同步或不完整，请查看来源状态。" : "适用来源已完整读取。"}订单与结算均按店铺当地订单创建日期统计。`,
     );
 }
 function expense(e) {
@@ -648,7 +648,7 @@ function insights() {
     ],
     [
       "证据完整性",
-      `${Object.values(p.coverage).some((v) => v.status !== "complete") ? "存在缺失或部分来源，先刷新或查看来源状态。" : "本次分页已完成，仍需留意平台分析滞后。"}${p.performance?.latest_available_date ? "平台截至 " + p.performance.latest_available_date + "。" : ""} 尚无SKU广告归因，不生成因果结论。`,
+      `${Object.values(p.coverage).some((v) => v.status !== "complete" && !v.unavailable_reason) ? "存在缺失或部分来源，先刷新或查看来源状态。" : "本次分页已完成，仍需留意平台分析滞后。"}${p.performance?.latest_available_date ? "平台截至 " + p.performance.latest_available_date + "。" : ""} 尚无SKU广告归因，不生成因果结论。`,
     ],
   ];
   $("aiInsightsGrid").innerHTML = signals
@@ -663,18 +663,18 @@ function sourceSummary() {
   const entries = report?.shops || [];
   $("sourceSummary").innerHTML = entries
     .map((row) => {
-      const ready = Object.values(row.current.coverage).filter(
-        (c) => c.status === "complete",
-      ).length;
-      const previous = Object.values(row.previous.coverage).filter(
-        (c) => c.status === "complete",
-      ).length;
-      return `<div class="source-summary-shop"><strong>${esc(row.shop.name)}</strong><span>本期完整 ${ready}/5 · 对比期完整 ${previous}/5 · 去年同期完整 ${Object.values(row.year_ago?.coverage || {}).filter(c=>c.status === "complete").length}/5</span><div class="source-chips">${Object.entries(
+      const counts = (period) => {
+        const included = Object.values(period?.coverage || {}).filter(c => !c.unavailable_reason);
+        return included.length ? included.filter(c => c.status === "complete").length + "/" + included.length : "暂无适用来源";
+      };
+      return `<div class="source-summary-shop"><strong>${esc(row.shop.name)}</strong><span>本期完整 ${counts(row.current)} · 对比期完整 ${counts(row.previous)} · 去年同期完整 ${counts(row.year_ago)}</span><div class="source-chips">${Object.entries(
         row.current.coverage,
       )
         .map(
           ([source, c]) => {
             const failed = c.last_attempt?.status === "failed" && (!c.retrieved_at || c.last_attempt.attempted_at > c.retrieved_at);
+            if (c.unavailable_reason && !failed)
+              return `<span class="source-chip" title="${esc(c.unavailable_reason)}">${names[source]} · 不适用订单创建期</span>`;
             const label = failed ? (c.status === "missing" ? "读取失败" : "已有数据，最近刷新失败") : statuses[c.status];
             const local = c.storage === "local_database" ? ` · 本地覆盖 ${c.observed_days}/${c.total_days} 天` : "";
             return `<span class="source-chip ${c.status}" title="${c.retrieved_at ? esc(new Date(c.retrieved_at * 1000).toLocaleString("zh-CN")) : "该日期尚未获取"}">${names[source]} · ${label}${local}</span>`;
@@ -799,8 +799,12 @@ async function poll(id, g) {
     job = value;
     const running = ["queued", "running"].includes(job.status);
     const progress = job.progress || 0;
-    if (displayedProgress !== progress || displayedDataVersion !== (job.data_version ?? null) || !running) {
-      const snapshot = await json("/api/analytics/dashboard?" + query());
+    // A fresh job with no checkpoint still has the report load() just rendered.
+    const changed = job.data_version != null
+      ? displayedDataVersion !== job.data_version
+      : progress !== Math.max(0, displayedProgress);
+    if (!report || changed || !running) {
+      const snapshot = await json("/api/analytics/dashboard?" + query(), {signal: controller?.signal});
       if (g !== generation) return;
       report = snapshot;
       displayedProgress = progress;

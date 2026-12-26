@@ -13,7 +13,7 @@ def group_changes(changes):
                         before_presence,change.get('after_present'),
                         None if safe else [change.get('table'),change.get('line_item_id')]])
         source={'table':change.get('table'),'line_item_id':change.get('line_item_id'),
-                'label':'订单' if change.get('table')==orders.headers.name else '商品明细 '+str(change.get('line_item_id') or '未记录') if change.get('table')==orders.items.name else '财务原始记录',
+                'label':'订单' if change.get('table')==orders.headers.name else '商品明细 '+str(change.get('line_item_id') or '未记录') if change.get('table')==orders.items.name else '联盟达人订单' if 'affiliate' in (change.get('table') or '') else 'SKU 财务汇总' if 'sku' in (change.get('table') or '') else '财务原始记录',
                 'before':change.get('before'),'after':change.get('after'),'before_present':change.get('before_present'),'after_present':change.get('after_present')}
         if key not in grouped:
             grouped[key]={**change,'id':key,'sources':[],'policy':'已批准自动更新'}

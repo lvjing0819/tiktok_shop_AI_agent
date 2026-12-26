@@ -281,7 +281,7 @@ def test_tracking_fill_and_approved_rts_deadline_keep_encrypted_before_after(bla
 
 
 @pytest.mark.parametrize('before,after',[('TRACK-A','TRACK-B'),('TRACK-A',None),('TRACK-A',''),
-    (None,''),('',None),('',42),('',False),('','   ')])
+    ('',42),('',False),('','   ')])
 def test_tracking_replacement_clear_or_invalid_fill_still_blocks_entire_order(before,after):
     import copy
     original=order(); original['tracking_number']=before
@@ -343,3 +343,45 @@ def test_conflict_carries_encrypted_before_after_without_updating_order():
     assert evidence=={'before':{'tracking_number':'OLD'},'after':{'tracking_number':'NEW'}}
     with store.db() as conn:
         assert raw.unseal(conn.execute(select(capture.headers.c.sealed)).scalar_one())['tracking_number']=='OLD'
+
+
+@pytest.mark.parametrize('old,new', [({},''),({'tracking_number':None},''),({'tracking_number':''},None)])
+def test_empty_tracking_representation_preserved(old,new):
+    original=order();original.update(old);original['line_items'][0].update(old)
+    changed=order();changed.update(status='DELIVERED',tracking_number=new)
+    changed['line_items'][0].update(tracking_number=new,display_status='DELIVERED')
+    with store.db(write=True) as c:
+        capture.persist(c,'w','10',original)
+        capture.persist(c,'w','10',changed)
+        for t in (capture.headers,capture.items):
+            saved=raw.unseal(c.execute(select(t.c.sealed)).scalars().first())
+            assert {k:v for k,v in saved.items() if k=='tracking_number'}==old
+
+
+@pytest.mark.parametrize('who',['BUYER','SYSTEM'])
+def test_matched_cancel_requires_entire_order(who):
+    from app import order_policy_runtime as runtime,field_rules
+    with store.db(write=True) as c:
+        runtime.save_policy(c,'w','ALL',[],'explicit',rules=field_rules.cancellation_rules())
+        capture.persist(c,'w','10',order())
+    runtime.acknowledge('w','10')
+    assert store.get(runtime.runtime_id('10',workspace='w'),'order_policy_runtime','w')['loaded']
+    changed=order()
+    changed.update(status='CANCELLED',cancel_reason='reason',cancel_time=123,cancellation_initiator=who)
+    for line in changed['line_items']:line.update(cancel_reason='reason',cancel_user=who)
+    for target,key,value in [(changed,'cancel_time',0),(changed,'status','IN_TRANSIT'),(changed,'cancellation_initiator','SELLER'),
+                             (changed['line_items'][1],'cancel_reason','other'),(changed['line_items'][0],'cancel_user',None)]:
+        saved=target[key];target[key]=value
+        with pytest.raises(raw.IdentityConflict),store.db(write=True) as c:
+            capture.persist(c,'w','10',changed)
+        target[key]=saved
+    from app.database_resolution import build_plan
+    old=order()
+    before=[{'table':capture.headers.name,'line_item_id':None,'value':{k:v for k,v in old.items() if k!='line_items'}}]
+    before.extend({'table':capture.items.name,'line_item_id':line['id'],'value':line} for line in old['line_items'])
+    _,changes,supported,_=build_plan(before,changed,'w','10')
+    assert supported and changes and all(change['evidence_check']['allowed'] for change in changes)
+    with store.db(write=True) as c:
+        capture.persist(c,'w','10',changed)
+        assert c.execute(select(capture.headers.c.status)).scalar_one()=='CANCELLED'
+        assert all(raw.unseal(x)['cancel_user']==who for x in c.execute(select(capture.items.c.sealed)).scalars())

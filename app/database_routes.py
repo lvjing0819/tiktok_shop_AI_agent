@@ -73,7 +73,8 @@ def router(scope):
     @routes.get('/rules')
     def rules(workspace=Depends(scope)):
         from app.order_policy_runtime import listing
-        return listing(workspace)
+        from app.database_update_rules import listing as update_rules
+        return {**listing(workspace), 'database_update_rules':update_rules(workspace)}
 
     @routes.post('/rules/{key}/disable')
     def disable_rule(key:str,body:RuleDisable,workspace=Depends(scope)):
@@ -106,7 +107,7 @@ def router(scope):
             choice='custom' if body.note.strip() and body.choice!='keep' else body.choice
             result=notices.request(workspace,key,body.source_hash,choice,body.note)
             event=next(v for v in notices.inbox(workspace)['items'] if v['id']==key)
-            if (choice=='request_plan' or (choice=='custom' and (result.get('proposal') or {}).get('type')=='allow_field')) and event['source_kind']=='order_capture':
+            if choice in ('request_plan','custom') and 'recheck' in event.get('actions',[]):
                 from app import database_resolution
                 result['resolution']=await database_resolution.act(workspace,key,body.source_hash,'recheck')
                 result['message']=result['resolution']['message']

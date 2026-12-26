@@ -81,20 +81,50 @@ def record_job(conn, workspace, job, units):
     for unit in units:
         if unit.get('period') == 'current':
             groups.setdefault((unit['shop_id'], unit['source']), []).append(unit_id(unit))
+    excluded=set(job.get('excluded_from_order_period',[]))
     for (shop_id, source), ids in groups.items():
+        if source in ('performance','videos') and set(ids)<=excluded and not errors.intersection(ids):
+            continue
         state = 'failed' if any(i in errors or i not in completed for i in ids) else 'partial' if any(i in partial for i in ids) else 'complete'
         record(conn, workspace, 'analytics', shop_id, source, job['id'], state)
     job['sync_health_recorded'] = True
 
 
+def uses_capture(workspace, shop_id, source):
+    from app import order_financial_summary, affiliate_orders
+    if source in ('orders','finance'):
+        return order_financial_summary.active(workspace, shop_id)
+    return source=='affiliate' and affiliate_orders.active(workspace, shop_id)
+
+
 def active(workspace, shop_ids=None):
+    """Follow dashboard source switches without changing historical counters."""
+    from app.database_notifications import ERROR_LABELS
     allowed = set(shop_ids) if shop_ids is not None else None
     alerts = []
     for health in store.list_records('sync_health', workspace):
         if allowed is not None and health['shop_id'] not in allowed:
             continue
-        if health.get('active_alert_id'):
+        if health.get('active_alert_id') and not uses_capture(workspace,health['shop_id'],health['source']):
             alert = store.get(health['active_alert_id'], 'sync_alert', workspace)
             if alert and alert['status'] == 'active':
                 alerts.append(alert)
+    newest={}
+    for item in store.list_records('capture_sync_alert', workspace):
+        sid=item.get('shop_id')
+        if not sid or item.get('status')!='active' or (allowed is not None and sid not in allowed):
+            continue
+        if not uses_capture(workspace,sid,item.get('kind')):continue
+        key=(sid,item['kind'])
+        if key not in newest or item.get('created_at',0)>newest[key].get('created_at',0):
+            newest[key]=item
+    for (sid,source),item in newest.items():
+        cfg=store.get(item.get('schedule_id',''),'capture_schedule',workspace) or {}
+        if cfg.get('shop_id')!=sid or cfg.get('kind')!=source:continue
+        opened=item.get('created_at',0)
+        if cfg.get('status')=='completed' and (cfg.get('last_clean_at') or 0)>=opened:continue
+        reason=ERROR_LABELS.get(item.get('code'),'同步未完成，请在通知中心查看进度。')
+        alerts.append(dict(id=item['id'],shop_id=sid,source=source,pipeline='capture',status='active',
+                           opened_at=opened,last_success_at=cfg.get('last_clean_at'),
+                           message=LABELS[source]+'同步 · '+reason))
     return sorted(alerts, key=lambda a: a['opened_at'], reverse=True)

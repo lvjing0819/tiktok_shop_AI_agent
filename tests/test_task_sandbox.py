@@ -3,6 +3,8 @@ import json
 import os
 import time
 import pytest
+
+pytestmark = pytest.mark.usefixtures("independent_reviewer_model")
 from app import sandbox as s,api_gateway as g,store,harness as h,model,agent_artifacts
 from app.task_sandbox import task_scope,active_task
 from app.tool_registry import Tool,Registry,ExecutionError

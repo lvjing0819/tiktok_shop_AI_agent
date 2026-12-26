@@ -2,6 +2,8 @@ import json
 from contextlib import asynccontextmanager
 from datetime import datetime, timezone
 import pytest
+
+pytestmark = pytest.mark.usefixtures("independent_reviewer_model")
 from fastapi.testclient import TestClient
 from mcp.types import CallToolResult, ListToolsResult, Tool
 from app import ads_accounts, ads_mcp, model, social_agent, store
